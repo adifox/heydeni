@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+.env*
+!.env.example
+.local/
+.firebase/
+*-debug.log*
+*.tsbuildinfo
+playwright-report/
+test-results/
+.DS_Store

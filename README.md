@@ -1,0 +1,134 @@
+# HeyDeni
+
+POC local con registro, sesión, perfil de hotel, importación de su web y ficha de información con campos, servicios, instalaciones, preguntas frecuentes y condiciones con fuentes. El propietario revisa el borrador, completa lo que falta y publica una versión que Deni puede consultar.
+
+El hotel **no redacta respuestas**. Mantiene datos como inicio/fin del desayuno, ubicación, entrada/salida, wifi, aparcamiento y servicios. Deni sigue siendo un adaptador simulado que compone respuestas desde la ficha publicada: la redacción con IA, WhatsApp, landing y QR todavía están pendientes.
+
+## Arranque
+
+Requisitos: Node.js 22+ y JDK 21+. No hace falta cuenta Firebase cloud ni claves de IA.
+
+```sh
+npm ci
+npm run dev
+```
+
+Abrir [HeyDeni local](http://127.0.0.1:3000) o [localhost](http://localhost:3000). Ambas direcciones funcionan en el puerto configurado; la sesión pertenece al nombre utilizado. El script inicia Auth, Firestore, el trabajador de importación y Next.js. Tras actualizar desde la primera entrega, reinicia `npm run dev` para activar el nuevo trabajador.
+
+El proceso usa exclusivamente emuladores. Una importación solicitada explícitamente consulta la web pública indicada; al abrir el dashboard también puede consultarla para obtener los metadatos de su foto de portada. La IA de pago está desactivada por defecto y no hay envíos de WhatsApp. La primera ejecución descarga el emulador de Firestore y necesita internet.
+
+Java debe ser 21+: configura `JAVA_HOME` con tu instalación si hace falta. En la máquina de esta entrega hay un JDK local en `.local/java/Contents/Home`; el script lo detecta antes que Java del sistema. Esa copia es local e ignorada por git; otras máquinas necesitan instalar un JDK, por ejemplo [Eclipse Temurin 21](https://adoptium.net/temurin/releases/?version=21).
+
+Solo se escucha en `127.0.0.1`: puertos 3000 (web), 9099 (Auth), 8080 (Firestore), 4400 (hub) y 4500 (logging). Al detener con Ctrl+C se exportan los datos a `.local/data` y se restauran al volver a arrancar. No forzar el cierre si se quieren conservar los cambios recientes.
+
+## Cómo probar el recorrido
+
+1. Crear una cuenta ficticia o entrar con el hotel de ejemplo. Cada entrada de ejemplo crea una cuenta nueva y aislada.
+2. Introducir únicamente la URL del hotel y pulsar **Conectar e importar**. Se crea la ficha y se inicia la importación del nombre, contacto y demás datos disponibles; lo ausente queda vacío. El ejemplo tiene una URL ficticia; para importar hay que guardar la URL de una web real.
+3. Durante la importación, el dashboard muestra un panel de Deni con el estado real del trabajo. Los campos, la publicación y la conversación de prueba aparecen al terminar. Tras crear el hotel, todos sus datos se mantienen en **Información del hotel**. El nombre y contacto se pueden corregir en **Datos básicos**; ambos deben completarse antes de publicar. El resumen de páginas y elementos recuperados aparece bajo el título. La fila **Web de origen** permite abrir la fuente, **Actualizar desde la web** para repetir la extracción o **Cambiar web** para corregir la URL. Antes de la primera extracción, la acción se llama **Importar desde la web**. Los avisos de errores o cobertura parcial siguen visibles. Si falla, se puede reintentar o elegir **Completar manualmente**. El trabajo se guarda en Firestore y continúa aunque se cierre el navegador; al volver se recupera su estado.
+4. Abrir los apartados **Datos básicos**, **Desayuno**, **Entrada y salida** y **Servicios**. Se muestran los valores encontrados y sus fuentes; lo no encontrado permanece vacío.
+5. Resolver los campos contradictorios eligiendo o escribiendo el valor correcto. Los datos aportados manualmente se conservan al reimportar.
+6. Guardar el borrador, confirmar que se ha revisado la ficha y pulsar **Publicar información**. Guardar/importar nunca publica automáticamente.
+7. Probar Deni. Usa solo la última versión publicada del hotel correcto. Si faltan datos, facilita contacto humano. Editar el borrador conserva la publicación anterior hasta confirmar otra versión.
+
+La recuperación de acceso usa los enlaces locales del emulador; no envía emails reales. No compartir la salida privada del emulador ni sus enlaces temporales. Utilizar datos ficticios de usuarios; no introducir datos de huéspedes.
+
+## Qué importa y qué deja para revisión
+
+El extractor básico lee HTML público y marcado Hotel JSON-LD. Un agente de IA opcional puede interpretar el texto descargado y proponer campos adicionales; está desactivado por defecto. Reconoce datos explícitos de identidad, contacto, dirección, descripción, horarios simples, disponibilidad de wifi/aparcamiento y títulos identificables de servicios/instalaciones. Conserva URL, fragmento de evidencia y fecha por dato. Además de los campos básicos, guarda elementos individuales con su texto completo: servicios e instalaciones, FAQ y condiciones. Las FAQ del HTML (incluidos acordeones cerrados) tienen prioridad sobre su representación JSON-LD para evitar duplicados; JSON-LD sirve de alternativa si no hay FAQ reconocidas en el HTML. Los textos mantienen el idioma de la web.
+
+Es una extracción conservadora, no una promesa de leer cualquier sitio ni de recuperar toda su información. PDF, OCR, páginas que requieren ejecutar JavaScript, autenticación, calendarios complejos, traducción y sincronización recurrente quedan fuera. Un fallo o bloqueo permite completar los mismos campos manualmente; un dato ausente no equivale a que el servicio no exista.
+
+Los contenidos de una web son datos no fiables: no se ejecutan scripts y el agente recibe instrucciones de tratarlos como datos, sin herramientas ni permisos de publicación. Esto no garantiza que un modelo ignore todos los intentos de manipulación o interprete correctamente cada texto. Los candidatos contradictorios quedan en conflicto y bloquean la publicación hasta resolverlos. La revisión del hotel sigue siendo necesaria.
+
+Para webs de cadenas, el rastreo se mantiene en la ruta del establecimiento y sus descendientes. No se siguen páginas hermanas de otros hoteles ni contactos generales fuera de esa ruta. Esto puede reducir la cobertura si la web organiza información relevante en otras rutas. En la página principal pueden aparecer contactos o servicios compartidos; se presentan como propuestas revisables, no como hechos aprobados.
+
+Se ha probado el circuito real con la [página de Miraflor Suites facilitada por el usuario](https://en.hoteleslopez.com/hotel-miraflor-suites-in-playa-del-ingles-gran-canaria/). El resultado de prueba permanece sin publicar: la disponibilidad en la web no implica aprobación del hotel.
+
+## Cabecera del hotel
+
+Al crear el perfil, el dashboard muestra su nombre, enlace a la web y una foto de portada. Busca una imagen en los metadatos Open Graph, Twitter, Hotel JSON-LD o la cabecera de la página del establecimiento. Esta consulta automática reutiliza el transporte con validación de red, límites y robots; solo consulta la página indicada, no utiliza IA ni consume llamadas del modelo. Los metadatos se guardan por hotel durante 24 horas (una hora si no se encuentra foto).
+
+**Añadir foto / Cambiar foto** permite guardar una URL de imagen propia; dejarla vacía quita la foto. La elección manual se conserva mientras no cambie la URL del hotel. Si no hay foto o no carga, se mantiene una cabecera gráfica. La imagen remota se carga en el navegador sin enviar el referrer; no se crea un proxy de imágenes ni un servicio de almacenamiento nuevo. Las lecturas y cambios requieren la sesión del propietario y se guardan en `hotels/{hotelId}/appearance/cover`; no alteran el conocimiento de Deni ni publican información.
+
+## Agente de extracción opcional
+
+El rastreador sigue controlando qué páginas se descargan. El agente recibe únicamente texto acotado de las páginas autorizadas del establecimiento y devuelve campos con una cita literal y un identificador de página. El servidor comprueba el esquema, el formato de los valores y que cada cita exista en el texto enviado; asigna la URL desde sus propias fuentes. No tiene herramientas, navegación autónoma ni permiso para publicar. El HTML y los bloques de análisis se mantienen en memoria durante el trabajo; se guardan las propuestas, los elementos extraídos y sus fragmentos de evidencia. Hay un máximo de 100 elementos, 4.000 caracteres por elemento y 200.000 bytes para su conjunto, para conservar espacio para el borrador y la publicación en Firestore. Si se supera un límite, se muestra un aviso de cobertura parcial; no se presenta el resultado como completo.
+
+**Una cita existente no demuestra que el valor sea una interpretación correcta.** Los datos operativos se combinan con la extracción básica y sus discrepancias quedan para revisión. La IA recibe secciones priorizadas y un inventario de títulos ya recuperados; puede añadir elementos con evidencia, sin reemplazar el inventario por un resumen. Una descripción única de IA sustituye la redacción básica del borrador. Los servicios e instalaciones completos se guardan como elementos separados; los antiguos campos de texto quedan como índice breve compatible. El hotel puede corregir el detalle o excluir un elemento; sus correcciones se conservan al reimportar. La publicación guarda solo los elementos incluidos, siempre separada del borrador. Direcciones que son un prefijo completo de otra conservan la versión más extensa. Estas reglas no prueban equivalencia semántica: el hotel revisa todos los campos y la versión publicada no cambia. El hotel debe aprobar la ficha. Se han realizado dos pruebas reales con GPT-6.2 Sol sobre Miraflor Suites; no constituyen una evaluación de precisión ni aprobación del hotel.
+
+El adaptador utiliza la [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) de OpenAI con [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs). No añade SDK, base vectorial ni otro servicio. Deni en el chat continúa simulado; esta opción solo afecta a la importación.
+
+Para activarlo, tras autorizar una prueba con coste, configurar localmente `.env.local` (ignorado por git) a partir de `.env.example`: `IMPORT_EXTRACTION_MODE=openai`, `ALLOW_PAID_AI_CALLS=true`, una `OPENAI_API_KEY`, un `OPENAI_EXTRACTION_MODEL` compatible con Structured Outputs y `IMPORT_AI_DAILY_CALL_LIMIT` entre 1 y 20. No compartir claves en el chat. Reiniciar `npm run dev`: web y trabajador deben cargar la misma configuración. La plantilla no incluye un modelo predeterminado ni una clave. La configuración local autorizada usa GPT-6.2 Sol con razonamiento bajo; `OPENAI_EXTRACTION_REASONING_EFFORT` permite elegir un nivel admitido por el modelo. Las claves deben estar únicamente en `.env.local` o en el entorno, nunca en `.env.example`.
+
+Límites: una reserva/solicitud de IA por trabajo, máximo global configurable por día UTC, máximo de tres por hotel y día, hasta 64.000 caracteres de texto de entrada, 6.000 tokens de salida y timeout de 45 segundos. Las reservas son transaccionales; no se devuelven tras un error, timeout o interrupción, para evitar repetir una llamada cuyo coste se desconoce. Solo los trabajos creados con la activación explícita pueden usar IA: activar después no transforma los pendientes antiguos en llamadas de pago. El límite de llamadas **no es un presupuesto monetario**; el coste depende del modelo y los tokens. Se guarda el consumo comunicado por el proveedor, o desconocido si la llamada falla.
+
+Para pruebas manuales locales, `IMPORT_AI_DAILY_CALL_LIMIT=unlimited` desactiva los cupos diarios global y por hotel. Requiere la misma autorización de llamadas de pago y una configuración válida de proyecto `demo-` con emuladores en loopback; los tests automáticos siguen sin poder activarlo. El recuento de consumo, la reserva única por trabajo, el intervalo mínimo entre importaciones y los límites de texto, tokens, tiempo y rastreo se conservan. Para restaurar el cupo, sustituir `unlimited` por un número de 1 a 20 y reiniciar. El 22 de noviembre de 2026 el usuario pidió activar este modo temporalmente para probar desde el dashboard; cada extracción real seguirá generando consumo en OpenAI.
+
+Ante configuración incompleta, límite agotado, rechazo o fallo del proveedor, se conservan los resultados básicos y se muestra un aviso. Los tests bloquean esta activación y usan respuestas ficticias. La petición solicita `store: false`; esto no equivale a una garantía de retención cero del proveedor ni sustituye la revisión de privacidad antes del piloto.
+
+### Prueba real autorizada del 22 de noviembre de 2026
+
+Se consultó la API oficial con la clave proporcionada localmente y se ejecutaron dos extracciones con `gpt-6.2-sol`, razonamiento `low`, sin herramientas del modelo. Ambas terminaron con HTTP 200 y estado `completed`, tras rastrear 13 páginas del establecimiento cada una. Primera: 7.387 tokens de entrada y 1.749 de salida. Segunda: 7.450 y 425. Coste estimado conjunto a tarifas estándar sin descuentos: 0,051414 USD; no es una lectura de la factura. Véanse las [tarifas del modelo](https://developers.openai.com/api/docs/models/gpt-6.2-sol).
+
+La prueba detectó alternativas de redacción que el código trataba como contradicciones. Se ajustaron las instrucciones y la combinación, manteniendo las discrepancias de contacto y conservando los servicios de la extracción básica. La combinación final se verificó de nuevo con las respuestas guardadas, sin otra llamada de pago. El borrador de prueba conserva el conflicto de teléfono; desayuno, entrada/salida y aparcamiento no encontrados permanecen vacíos. Ningún resultado se publicó. Los resultados detallados de depuración están en `.local/live-import-result*.json`, ignorados por git; contienen propuestas y fuentes, sin claves ni textos completos de páginas.
+
+### Recuperación por utilidad y conservación del detalle
+
+El rastreador normaliza las rutas con y sin barra final y filtra los enlaces antes de encolarlos. Prioriza servicios, instalaciones y restauración; después FAQ, condiciones, contactos y ubicación; deja las habitaciones en una prioridad menor. Ignora empleo, cookies, privacidad, avisos legales, newsletters y enlaces de acceso; no dedica el presupuesto a ofertas, fotos o reseñas. La clasificación usa la ruta relativa y el texto del enlace, nunca el nombre del dominio. Mantiene el aislamiento de la ruta del establecimiento, robots y controles de red.
+
+La información se separa por elementos y por bloques antes de aplicar el presupuesto de IA. Las FAQ y las condiciones se seleccionan primero; un bloque que no cabe se omite entero y se informa de la cobertura parcial. Los elementos ya extraídos del HTML se conservan aunque la IA falle o no reciba todo el texto. La interfaz muestra el número de elementos y FAQ recuperados, además de páginas leídas/analizadas. Estos recuentos no son una medición de exactitud.
+
+Verificación real posterior a la corrección: una importación de Miraflor solicitada a través de la app, con la URL sin barra final y GPT-6.2 Sol, terminó leyendo y analizando 11 páginas, recuperando 48 elementos (25 servicios, 14 instalaciones, 5 FAQ y 4 condiciones), sin texto omitido por el presupuesto de IA. Se comprobó la conservación de las cinco FAQ y de la ubicación y condiciones de acceso a STARK; el resultado quedó sin publicar en un perfil de prueba. Son elementos de conocimiento y no una cifra de servicios únicos ni una medición de precisión. El informe local está en `.local/miraflor-import-v2-live.json`, sin claves.
+
+Los apartados **Servicios**, **Preguntas frecuentes** y **Condiciones** permiten revisar el contenido, ver las fuentes, corregirlo o desmarcar **Incluir**. No se exige al hotel redactar respuestas nuevas. El sistema conserva las condiciones de acceso a instalaciones de otro hotel cuando la web del propio establecimiento las declara; no rastrea por ello otras propiedades. Se conservan datos heredados sin migraciones destructivas. El chat de Deni sigue siendo el adaptador simulado; el almacenamiento ampliado no activa por sí mismo un chat generativo.
+
+## Trabajos y seguridad del rastreo
+
+- Trabajo persistente con tenant, autor, revisión inicial, estado, lease y máximo de tres recuperaciones tras interrupciones. Un trabajador local procesa los pendientes; antes de desplegar habrá que conectar un ejecutor gestionado.
+- Una importación activa por hotel y un minuto mínimo entre solicitudes. Límite de 15 páginas, profundidad 2, 30 direcciones intentadas, 2 MiB por descarga/contenido descomprimido y 45 segundos por trabajo. Presupuesto global de contenido de 6 MiB comprobado entre descargas.
+- Solo HTTP(S), puertos estándar y dominio autorizado (con su alias `www`). Bloqueo de credenciales en URL, redes privadas, loopback, direcciones reservadas, metadatos cloud y DNS mixto público/privado.
+- Cada resolución y redirección se valida; la conexión utiliza la IP ya comprobada para impedir un segundo DNS no validado. Se conserva la validación TLS del hostname. Se respetan robots antes de descargar cada destino, incluidos destinos redirigidos; no se sortean bloqueos.
+- Si el hotel guarda cambios mientras se importa, los resultados no pisan su revisión. Tampoco se modifica la versión publicada. Un trabajador antiguo no puede completar un trabajo reclamado por otro gracias a su lease.
+
+Las antiguas colecciones de FAQ de la primera entrega se conservan en la base de datos, pero la nueva interfaz y Deni utilizan la ficha estructurada. No se ejecuta una migración destructiva ni se convierten textos antiguos en campos sin revisión.
+
+## Verificación
+
+```sh
+npm run check
+npm run test:integration
+npm run test:browser:install
+npm run test:e2e
+```
+
+`check` ejecuta TypeScript, ESLint, pruebas unitarias y build. Las pruebas API cubren autenticación, aislamiento bidireccional, esquemas, CSRF, Firestore cerrado a acceso directo, revisión/publicación y trabajos recuperables. Las pruebas de navegador cubren registro, campos, aprobación, chat y móvil, además de `localhost`/`127.0.0.1` y errores del servidor. Las capturas se guardan en `test-results/`.
+
+Los tests normales solo usan páginas y usuarios ficticios. Las descargas y respuestas del modelo se inyectan en los tests; se prueban citas inexistentes, páginas de otros hoteles, reservas de consumo y fallback. Las pruebas no hacen llamadas de pago; no habilitan una excepción de red en la aplicación. El trabajador que rastrea webs reales no se inicia en el entorno `HEYDENI_TEST=1`.
+
+Por defecto los tests arrancan sus propios emuladores: detener la sesión de desarrollo antes de ejecutarlos. Para verificar contra una app local que ya está activa, sin reiniciarla:
+
+```sh
+HEYDENI_TEST_BASE_URL=http://127.0.0.1:3000 npm run test:e2e
+```
+
+Esta opción crea únicamente cuentas/hoteles de prueba y procesa solo sus IDs de importación con descargas ficticias. No usarla con una instancia con un trabajador real activo, que podría reclamar los trabajos antes del ejecutor de fixtures. No ejecutar build en la misma carpeta `.next` mientras se usa `next dev`.
+
+## Archivos principales
+
+- `src/components/hotel-header.tsx`, `src/lib/hotel-cover.ts`: portada por hotel, descubrimiento de foto y elección manual.
+- `src/components/information-editor.tsx`: campos, fuentes, contradicciones, importación y publicación.
+- `src/lib/information.ts`, `knowledge.ts`: esquema y separación entre borrador y versión publicada, con control de revisiones.
+- `src/lib/importer/`: transporte seguro, rastreo y extracción.
+- `src/lib/import-jobs.ts`, `scripts/import-worker.ts`: trabajos persistentes y recuperación.
+- `src/lib/hotels.ts`, `auth.ts`: permisos por hotel y sesión verificada en servidor.
+- `src/lib/deni.ts`: adaptador de respuestas desde la ficha publicada; sin modelo IA.
+- `firestore.rules`: acceso directo denegado; toda operación privada pasa por el backend autorizado.
+
+## Límites del entorno local
+
+Los tokens del emulador no están firmados para producción y las cookies son HTTP local. No exponer la app ni los emuladores a internet. Antes del piloto: Firebase real, HTTPS, ejecutor duradero gestionado, límites distribuidos, privacidad/retención/borrado y revisión de las condiciones de Meta para el número compartido de HeyDeni.
+
+La auditoría de dependencias de ejecución tras este incremento no detectó incidencias conocidas; la completa señaló 13 incidencias moderadas transitivas del CLI de Firebase. No se aplicó el downgrade incompatible propuesto por `--force`. ESLint 9 se mantiene por compatibilidad con los plugins de Next.js. Revisar estas herramientas antes de desplegar; esto no equivale a una auditoría de seguridad del producto.
+
+El siguiente incremento del [plan](./POC_INTEGRATION_PLAN.md) es la landing móvil y tarjeta con QR; después, IA para las respuestas de Deni y WhatsApp de prueba, con evaluación de respuestas y permisos. La extracción con IA ya tiene un adaptador opcional, pendiente de activación y evaluación con un modelo real.

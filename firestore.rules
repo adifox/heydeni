@@ -1,0 +1,7 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Solo el backend autorizado accede a los datos en este incremento.
+    match /{document=**} { allow read, write: if false; }
+  }
+}
