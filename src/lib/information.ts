@@ -125,6 +125,7 @@ export type PublishedInformation = {
   approvedAt: string;
 };
 export type Knowledge = {
+  guestPageEnabled?: boolean;
   items?: KnowledgeItem[];
   hotelId: string;
   revision: number;

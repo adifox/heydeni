@@ -2,7 +2,7 @@
 
 POC local con registro, sesión, perfil de hotel, importación de su web y ficha de información con campos, servicios, instalaciones, preguntas frecuentes y condiciones con fuentes. El propietario revisa el borrador, completa lo que falta y publica una versión que Deni puede consultar.
 
-El hotel **no redacta respuestas**. Mantiene datos como inicio/fin del desayuno, ubicación, entrada/salida, wifi, aparcamiento y servicios. Deni sigue siendo un adaptador simulado que compone respuestas desde la ficha publicada: la redacción con IA, WhatsApp, landing y QR todavía están pendientes.
+El hotel **no redacta respuestas**. Mantiene datos como inicio/fin del desayuno, ubicación, entrada/salida, wifi, aparcamiento y servicios. Puede activar una página para huéspedes y generar su tarjeta con QR. Deni sigue siendo un adaptador simulado que compone respuestas desde la ficha publicada. La redacción con IA y la recepción y respuesta de mensajes por WhatsApp están pendientes.
 
 ## Arranque
 
@@ -33,6 +33,8 @@ Solo se escucha en `127.0.0.1`: puertos 3000 (web), 9099 (Auth), 8080 (Firestore
 
 La recuperación de acceso usa los enlaces locales del emulador; no envía emails reales. No compartir la salida privada del emulador ni sus enlaces temporales. Utilizar datos ficticios de usuarios; no introducir datos de huéspedes.
 
+Para gestionar varios establecimientos, abre el selector con el nombre del hotel y pulsa **Añadir hotel**. Introduce la URL de la página de ese establecimiento. Cada hotel tiene su propia importación, ficha, conversación de prueba, página y QR. El selector funciona también mientras hay una importación en marcha. Las cuentas existentes conservan su primer hotel y sus enlaces. Al actualizar una sesión de desarrollo que ya estaba en marcha, reinicia `npm run dev` para cargar el importador actualizado.
+
 ## Qué importa y qué deja para revisión
 
 El extractor básico lee HTML público y marcado Hotel JSON-LD. Un agente de IA opcional puede interpretar el texto descargado y proponer campos adicionales; está desactivado por defecto. Reconoce datos explícitos de identidad, contacto, dirección, descripción, horarios simples, disponibilidad de wifi/aparcamiento y títulos identificables de servicios/instalaciones. Conserva URL, fragmento de evidencia y fecha por dato. Además de los campos básicos, guarda elementos individuales con su texto completo: servicios e instalaciones, FAQ y condiciones. Las FAQ del HTML (incluidos acordeones cerrados) tienen prioridad sobre su representación JSON-LD para evitar duplicados; JSON-LD sirve de alternativa si no hay FAQ reconocidas en el HTML. Los textos mantienen el idioma de la web.
@@ -50,6 +52,14 @@ Se ha probado el circuito real con la [página de Miraflor Suites facilitada por
 Al crear el perfil, el dashboard muestra su nombre, enlace a la web y una foto de portada. Busca una imagen en los metadatos Open Graph, Twitter, Hotel JSON-LD o la cabecera de la página del establecimiento. Esta consulta automática reutiliza el transporte con validación de red, límites y robots; solo consulta la página indicada, no utiliza IA ni consume llamadas del modelo. Los metadatos se guardan por hotel durante 24 horas (una hora si no se encuentra foto).
 
 **Añadir foto / Cambiar foto** permite guardar una URL de imagen propia; dejarla vacía quita la foto. La elección manual se conserva mientras no cambie la URL del hotel. Si no hay foto o no carga, se mantiene una cabecera gráfica. La imagen remota se carga en el navegador sin enviar el referrer; no se crea un proxy de imágenes ni un servicio de almacenamiento nuevo. Las lecturas y cambios requieren la sesión del propietario y se guardan en `hotels/{hotelId}/appearance/cover`; no alteran el conocimiento de Deni ni publican información.
+
+## Página para huéspedes y QR
+
+Después de aprobar la ficha, en **Página y QR** pulsa **Activar página**. La URL `/h/<identificador>` muestra el nombre, la dirección, los horarios de entrada y salida y el email de recepción de la última ficha publicada. Los campos opcionales vacíos se omiten. Las fichas publicadas antes de este cambio requieren la misma activación explícita para aparecer en la página pública.
+
+En **Ver tarjeta y QR** puedes descargar el PNG o imprimir la tarjeta A6 al 100 % desde el navegador. También puedes guardarla como PDF desde el diálogo de impresión. El enlace se construye con el origen configurado del servidor. En local apunta a `127.0.0.1`, por lo que se abre desde el mismo ordenador. Para probarlo desde un móvil hará falta un entorno accesible desde el dispositivo.
+
+Republicar la ficha mantiene la URL. **Ocultar página** retira el acceso y conserva tanto la ficha aprobada como el enlace para una futura reactivación. El botón de WhatsApp aparece si se configura `WHATSAPP_CONTACT_NUMBER` en `.env.local` y se reinicia la app. Abre el chat con un mensaje preparado y la referencia del hotel. El huésped debe enviarlo y la respuesta de Deni por ese canal se implementará en la fase 4.
 
 ## Agente de extracción opcional
 
@@ -131,4 +141,4 @@ Los tokens del emulador no están firmados para producción y las cookies son HT
 
 La auditoría de dependencias de ejecución tras este incremento no detectó incidencias conocidas; la completa señaló 13 incidencias moderadas transitivas del CLI de Firebase. No se aplicó el downgrade incompatible propuesto por `--force`. ESLint 9 se mantiene por compatibilidad con los plugins de Next.js. Revisar estas herramientas antes de desplegar; esto no equivale a una auditoría de seguridad del producto.
 
-El siguiente incremento del [plan](./POC_INTEGRATION_PLAN.md) es la landing móvil y tarjeta con QR; después, IA para las respuestas de Deni y WhatsApp de prueba, con evaluación de respuestas y permisos. La extracción con IA ya tiene un adaptador opcional, pendiente de activación y evaluación con un modelo real.
+El siguiente incremento del [plan](./POC_INTEGRATION_PLAN.md) es la IA para las respuestas de Deni y WhatsApp de prueba, con evaluación de respuestas y permisos.

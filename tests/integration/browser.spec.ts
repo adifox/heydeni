@@ -3,6 +3,134 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+test("página para huéspedes y QR estables, con datos aprobados y acceso revocable", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Entrar con un hotel de ejemplo" })
+    .click();
+  const panel = page.getByRole("region", { name: "Página para huéspedes" });
+  await expect(panel.getByRole("status")).toHaveText("Página oculta");
+  await panel
+    .getByRole("button", { name: "Activar página", exact: true })
+    .click();
+  await expect(panel.getByRole("status")).toHaveText("Página activa");
+  const path = (await panel
+    .getByRole("link", { name: "Abrir página" })
+    .getAttribute("href"))!;
+  const hotelId = path.split("/").at(-1)!;
+  const address = "Dirección de prueba del hotel";
+  const endpoint = `/api/hotels/${hotelId}/knowledge`;
+  const knowledge = (await (await page.request.get(endpoint)).json()).knowledge;
+  const save = await page.request.put(endpoint, {
+    headers: { Origin: baseURL! },
+    data: {
+      revision: knowledge.revision,
+      values: {
+        ...knowledge.values,
+        name: "Hotel Brisa renovado",
+        address,
+        checkOut: "11:30",
+        additionalInfo: "Marcador interno de prueba",
+      },
+    },
+  });
+  expect(save.status()).toBe(200);
+
+  const visitor = await browser.newPage({
+    viewport: { width: 360, height: 800 },
+    baseURL,
+  });
+  try {
+    await visitor.goto(path);
+    await expect(
+      visitor.getByRole("heading", { name: "Hotel Brisa", exact: true }),
+    ).toBeVisible();
+    await expect(visitor.getByText(address)).toHaveCount(0);
+    await expect(visitor.getByText("Hasta las 11:30")).toHaveCount(0);
+    await expect(
+      visitor.getByRole("link", { name: "Escribir a recepción" }),
+    ).toHaveAttribute(
+      "href",
+      `mailto:${knowledge.published.values.receptionEmail}`,
+    );
+    const whatsapp = visitor.getByRole("link", {
+      name: "Hablar con Deni por WhatsApp",
+    });
+    const number = process.env.WHATSAPP_CONTACT_NUMBER;
+    if (number) {
+      const link = new URL((await whatsapp.getAttribute("href"))!);
+      expect(link.origin).toBe("https://wa.me");
+      expect(link.pathname).toBe(`/${number}`);
+      expect(link.searchParams.get("text")).toContain(`Ref: ${hotelId}`);
+    } else {
+      await expect(whatsapp).toHaveCount(0);
+      await expect(
+        visitor.getByText(/El chat por WhatsApp aún no está disponible/),
+      ).toBeVisible();
+    }
+
+    const revision = (await save.json()).knowledge.revision;
+    expect(
+      (
+        await page.request.post(`${endpoint}/publish`, {
+          headers: { Origin: baseURL! },
+          data: { revision, confirmed: true },
+        })
+      ).status(),
+    ).toBe(200);
+    await visitor.reload();
+    await expect(
+      visitor.getByRole("heading", { name: "Hotel Brisa renovado" }),
+    ).toBeVisible();
+    await expect(visitor.getByText(address)).toBeVisible();
+    await expect(visitor.getByText("Hasta las 11:30")).toBeVisible();
+    expect(await visitor.locator("body").innerText()).not.toContain(
+      "Marcador interno de prueba",
+    );
+    expect(
+      await visitor.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+
+    await panel.getByRole("link", { name: "Ver tarjeta y QR" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Hotel Brisa renovado" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", {
+        name: new URL(path, baseURL).href,
+        exact: true,
+      }),
+    ).toBeVisible();
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Descargar QR" }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe("heydeni-qr.png");
+    await download.saveAs(testInfo.outputPath("qr.png"));
+    await page.pdf({
+      path: testInfo.outputPath("tarjeta.pdf"),
+      preferCSSPageSize: true,
+    });
+    await page.getByRole("link", { name: "Volver al dashboard" }).click();
+    await expect(
+      panel.getByRole("link", { name: "Abrir página" }),
+    ).toHaveAttribute("href", path);
+    await panel.getByRole("button", { name: "Ocultar página" }).click();
+    await expect(panel.getByRole("status")).toHaveText("Página oculta");
+    expect((await visitor.reload())?.status()).toBe(404);
+    await expect(
+      visitor.getByRole("heading", { name: "Página no disponible" }),
+    ).toBeVisible();
+  } finally {
+    await visitor.close();
+  }
+});
+
 async function importFixture(jobId: string, origin: string, scenario: string) {
   await promisify(execFile)(
     process.execPath,
@@ -27,6 +155,117 @@ async function importFixture(jobId: string, origin: string, scenario: string) {
     },
   );
 }
+
+test("gestiona tres hoteles desde el selector y conserva la ficha, el chat y el QR de cada uno", async ({
+  page,
+  baseURL,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Entrar con un hotel de ejemplo" })
+    .click();
+  await expect(
+    page.getByLabel("Nombre del hotel", { exact: true }),
+  ).toHaveValue("Hotel Brisa");
+  const summary = page.locator(".hotel-switcher > summary");
+  const options = page.getByRole("navigation", {
+    name: "Hoteles de tu cuenta",
+  });
+  const panel = page.getByRole("region", { name: "Página para huéspedes" });
+  await panel
+    .getByRole("button", { name: "Activar página", exact: true })
+    .click();
+  const brisaUrl = await panel
+    .getByRole("link", { name: "Abrir página" })
+    .getAttribute("href");
+  const chat = page.getByLabel("Conversación de prueba");
+  await page
+    .getByLabel("Pregunta para Deni")
+    .fill("¿A qué hora es el desayuno?");
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  await expect(chat).toContainText("07:30 a 10:30");
+
+  async function addHotel(website: string) {
+    await summary.click();
+    await options
+      .getByRole("link", { name: "Añadir hotel", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Añade otro hotel." }),
+    ).toBeVisible();
+    await page.getByLabel("Web del hotel").fill(website);
+    const queued = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/imports") &&
+        response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "Conectar e importar" }).click();
+    const response = await queued;
+    expect(response.status()).toBe(202);
+    await expect(
+      page.getByRole("heading", { name: "Deni está conociendo tu hotel" }),
+    ).toBeVisible();
+    return (await response.json()).job as { id: string; hotelId: string };
+  }
+
+  const second = await addHotel("https://hotel.example.com/costa/");
+  const third = await addHotel("https://hotel.example.com/playa/");
+  await expect(page).toHaveURL(new RegExp(`hotel=${third.hotelId}$`));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await summary.click();
+  await expect(options.getByRole("link")).toHaveCount(4);
+  await options
+    .getByRole("link", { name: "hotel.example.com/costa", exact: true })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`hotel=${second.hotelId}$`));
+  await expect(
+    page.getByRole("heading", { name: "Deni está conociendo tu hotel" }),
+  ).toBeVisible();
+  await importFixture(second.id, baseURL!, "onboarding");
+  await expect(
+    page.getByLabel("Nombre del hotel", { exact: true }),
+  ).toHaveValue("Hotel de prueba");
+  await expect(chat).not.toContainText("07:30 a 10:30");
+  const endpoint = `/api/hotels/${second.hotelId}/knowledge`;
+  const { knowledge } = await (await page.request.get(endpoint)).json();
+  expect(
+    (
+      await page.request.post(`${endpoint}/publish`, {
+        headers: { Origin: baseURL! },
+        data: { revision: knowledge.revision, confirmed: true },
+      })
+    ).status(),
+  ).toBe(200);
+  await page.reload();
+  await panel
+    .getByRole("button", { name: "Activar página", exact: true })
+    .click();
+  await panel.getByRole("link", { name: "Ver tarjeta y QR" }).click();
+  await expect(
+    page.getByRole("link", {
+      name: new URL(`/h/${second.hotelId}`, baseURL).href,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Volver al dashboard" }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`hotel=${second.hotelId}#pagina-huespedes$`),
+  );
+
+  await summary.click();
+  await options.getByRole("link", { name: "Hotel Brisa", exact: true }).click();
+  await expect(
+    page.getByLabel("Nombre del hotel", { exact: true }),
+  ).toHaveValue("Hotel Brisa");
+  await expect(
+    panel.getByRole("link", { name: "Abrir página" }),
+  ).toHaveAttribute("href", brisaUrl!);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
 
 for (const hostname of ["127.0.0.1", "localhost"]) {
   test(`el hotel de ejemplo funciona desde ${hostname}`, async ({

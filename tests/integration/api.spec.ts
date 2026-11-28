@@ -92,7 +92,27 @@ test("el tenant se comprueba en lecturas, escrituras y ejecución de Deni", asyn
     ).toBe(404);
   }
 });
-test("no permite autoconceder permisos ni crear dos hoteles para un propietario", async () => {
+test("solo el propietario puede activar la página tras publicar información", async ({
+  request,
+}) => {
+  const endpoint = `/api/hotels/${hotelA}/guest-page`;
+  const data = { enabled: true };
+  expect((await request.patch(endpoint, { data })).status()).toBe(401);
+  expect((await b.patch(endpoint, { data })).status()).toBe(404);
+  expect(
+    (
+      await a.patch(endpoint, {
+        data,
+        headers: { Origin: "https://other.example.com" },
+      })
+    ).status(),
+  ).toBe(403);
+  expect((await a.patch(endpoint, { data })).status()).toBe(409);
+  expect((await request.get(`/h/${hotelA}`)).status()).toBe(404);
+  expect((await request.get("/h/hotel-inexistente")).status()).toBe(404);
+});
+
+test("una cuenta puede crear tres hoteles sin concederse permisos sobre los de otra cuenta", async () => {
   expect(
     (
       await a.patch(`/api/hotels/${hotelA}`, {
@@ -100,9 +120,38 @@ test("no permite autoconceder permisos ni crear dos hoteles para un propietario"
       })
     ).status(),
   ).toBe(400);
-  expect(
-    (await a.post("/api/hotels", { data: hotelData("hotel-extra") })).status(),
-  ).toBe(409);
+  const { hotel } = await (await a.get(`/api/hotels/${hotelA}`)).json();
+  // Reproducir el documento de una cuenta creada antes del selector.
+  const legacyMembership = await a.patch(
+    `http://127.0.0.1:8080/v1/projects/demo-heydeni/databases/(default)/documents/memberships/${hotel.ownerId}`,
+    {
+      headers: { Authorization: "Bearer owner" },
+      data: {
+        fields: {
+          hotelId: { stringValue: hotelA },
+          role: { stringValue: "owner" },
+        },
+      },
+    },
+  );
+  expect(legacyMembership.status()).toBe(200);
+  expect((await a.get(`/dashboard?hotel=${hotelA}`)).status()).toBe(200);
+  const created = await Promise.all([
+    a.post("/api/hotels", { data: hotelData("hotel-extra-uno") }),
+    a.post("/api/hotels", { data: hotelData("hotel-extra-dos") }),
+  ]);
+  const ids = [hotelA];
+  for (const response of created) {
+    expect(response.status()).toBe(201);
+    ids.push((await response.json()).hotel.id);
+  }
+  expect(new Set(ids).size).toBe(3);
+  for (const id of ids) {
+    expect((await a.get(`/api/hotels/${id}/knowledge`)).status()).toBe(200);
+    expect((await b.get(`/api/hotels/${id}/knowledge`)).status()).toBe(404);
+    expect((await b.get(`/dashboard?hotel=${id}`)).status()).toBe(404);
+    expect((await b.get(`/dashboard/tarjeta?hotel=${id}`)).status()).toBe(404);
+  }
 });
 test("borrador, publicación explícita, revisiones y datos de otro hotel", async () => {
   const endpoint = `/api/hotels/${hotelA}`;

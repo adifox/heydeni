@@ -64,6 +64,16 @@ export function InformationEditor({
   const importing = job?.status === "queued" || job?.status === "running";
 
   useEffect(() => {
+    if (!dirty) return;
+    function warnBeforeLeaving(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [dirty]);
+
+  useEffect(() => {
     if (!importing) return;
     let cancelled = false;
     const timer = setInterval(async () => {
@@ -513,8 +523,8 @@ export function InformationEditor({
                 disabled={dirty || importing || busy || conflicts > 0}
               />
               <span>
-                He revisado la ficha y autorizo a Deni a compartir esta
-                información.
+                He revisado la ficha y autorizo que se use con Deni y en la
+                página para huéspedes, si está activa.
               </span>
             </label>
             <button

@@ -1,6 +1,6 @@
 import "server-only";
 import { firebase } from "./firebase";
-import { hotelForUser } from "./hotels";
+import { hotelForUser, membershipIncludesHotel } from "./hotels";
 import { AppError } from "./contracts";
 import { coverImageUrl, discoverHotelCover } from "./importer/cover";
 
@@ -44,7 +44,7 @@ export async function readHotelCover(
       ]);
       if (
         profile.data()?.ownerId !== uid ||
-        membership.data()?.hotelId !== hotelId
+        !membershipIncludesHotel(membership.data(), hotelId)
       )
         throw new AppError(404, "Hotel no disponible.");
       if (profile.data()?.website !== hotel.website) return { imageUrl: null };
@@ -85,7 +85,10 @@ export async function saveHotelCover(
       tx.get(profileRef),
       tx.get(firebase().db.collection("memberships").doc(uid)),
     ]);
-    if (profile.data()?.ownerId !== uid || member.data()?.hotelId !== hotelId)
+    if (
+      profile.data()?.ownerId !== uid ||
+      !membershipIncludesHotel(member.data(), hotelId)
+    )
       throw new AppError(404, "Hotel no disponible.");
     if (profile.data()?.website !== hotel.website)
       throw new AppError(

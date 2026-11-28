@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { firebase } from "./firebase";
-import { hotelForUser } from "./hotels";
+import { hotelForUser, membershipIncludesHotel } from "./hotels";
 import { AppError } from "./contracts";
 import { initialKnowledge, knowledgeRef } from "./knowledge";
 import { mergeImport, type ImportJob, type Knowledge } from "./information";
@@ -145,7 +145,7 @@ export async function processOneImport(
         );
         if (
           currentHotel.data()?.ownerId !== claimed.requestedBy ||
-          membership.data()?.hotelId !== claimed.hotelId
+          !membershipIncludesHotel(membership.data(), claimed.hotelId)
         )
           throw new AppError(403, "Hotel no disponible.");
         const current = info.exists

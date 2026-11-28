@@ -3,19 +3,36 @@ import { randomUUID } from "node:crypto";
 import { firebase } from "./firebase";
 import { AppError, type Hotel, type HotelInput } from "./contracts";
 
-function validId(id: string) {
-  if (!/^[a-zA-Z0-9-]{1,128}$/.test(id))
-    throw new AppError(404, "Hotel no disponible.");
+function isHotelId(id: string) {
+  return /^[a-zA-Z0-9-]{1,128}$/.test(id);
+}
+
+type Membership = { hotelId?: string; hotelIds?: string[] };
+
+function membershipHotelIds(membership: Membership | undefined): string[] {
+  if (!membership) return [];
+  // Las cuentas anteriores guardaban solo hotelId. Su hotel conserva su ID
+  // y sigue siendo el primero de la lista al añadir nuevos establecimientos.
+  return [
+    ...new Set([membership.hotelId, ...(membership.hotelIds ?? [])]),
+  ].filter((id): id is string => typeof id === "string" && isHotelId(id));
+}
+
+export function membershipIncludesHotel(
+  membership: Membership | undefined,
+  hotelId: string,
+) {
+  return membershipHotelIds(membership).includes(hotelId);
 }
 
 export async function hotelForUser(
   uid: string,
   hotelId: string,
 ): Promise<Hotel> {
-  validId(hotelId);
+  if (!isHotelId(hotelId)) throw new AppError(404, "Hotel no disponible.");
   const { db } = firebase();
   const membership = await db.collection("memberships").doc(uid).get();
-  if (membership.data()?.hotelId !== hotelId)
+  if (!membershipIncludesHotel(membership.data(), hotelId))
     throw new AppError(404, "Hotel no disponible.");
   const hotel = await db.collection("hotels").doc(hotelId).get();
   if (!hotel.exists || hotel.data()?.ownerId !== uid)
@@ -23,13 +40,17 @@ export async function hotelForUser(
   return { ...hotel.data(), id: hotel.id } as Hotel;
 }
 
-export async function ownHotel(uid: string): Promise<Hotel | null> {
-  const membership = await firebase()
-    .db.collection("memberships")
-    .doc(uid)
-    .get();
-  const id = membership.data()?.hotelId as string | undefined;
-  return id ? hotelForUser(uid, id) : null;
+export async function ownedHotels(uid: string): Promise<Hotel[]> {
+  const { db } = firebase();
+  const membership = await db.collection("memberships").doc(uid).get();
+  const ids = membershipHotelIds(membership.data());
+  if (!ids.length) return [];
+  const hotels = await db.getAll(
+    ...ids.map((id) => db.collection("hotels").doc(id)),
+  );
+  return hotels
+    .filter((doc) => doc.data()?.ownerId === uid)
+    .map((doc) => ({ ...doc.data(), id: doc.id }) as Hotel);
 }
 
 export async function createHotel(
@@ -46,10 +67,14 @@ export async function createHotel(
   };
   await db.runTransaction(async (tx) => {
     const member = db.collection("memberships").doc(uid);
-    if ((await tx.get(member)).exists)
-      throw new AppError(409, "Tu cuenta ya tiene un hotel.");
+    const membership = (await tx.get(member)).data();
+    const ids = membershipHotelIds(membership);
     tx.create(db.collection("hotels").doc(id), hotel);
-    tx.create(member, { hotelId: id, role: "owner" });
+    tx.set(
+      member,
+      { hotelId: ids[0] ?? id, hotelIds: [...ids, id], role: "owner" },
+      { merge: true },
+    );
   });
   return hotel;
 }

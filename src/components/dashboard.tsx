@@ -7,23 +7,31 @@ import { InformationEditor } from "./information-editor";
 import { requestJson } from "@/lib/client";
 import { Brand, Icon } from "./icons";
 import { HotelHeader } from "./hotel-header";
+import { GuestPagePanel } from "./guest-page-panel";
+import { HotelSwitcher, hotelLabel, type HotelOption } from "./hotel-switcher";
 
 type Message = { role: "guest" | "deni"; text: string; kind?: Answer["kind"] };
 
 export function Dashboard({
   email,
+  hotels: initialHotels,
   hotel: initialHotel,
   initialKnowledge,
   initialImport,
 }: {
   email: string;
+  hotels: HotelOption[];
   hotel: Hotel | null;
   initialKnowledge: Knowledge | null;
   initialImport: ImportSummary | null;
 }) {
   const router = useRouter();
   const [hotel, setHotel] = useState(initialHotel);
+  const [hotels, setHotels] = useState(initialHotels);
   const [knowledge, setKnowledge] = useState(initialKnowledge);
+  const [guestPageEnabled, setGuestPageEnabled] = useState(
+    initialKnowledge?.guestPageEnabled === true,
+  );
   const [importJob, setImportJob] = useState(initialImport);
   const importing =
     importJob?.status === "queued" || importJob?.status === "running";
@@ -41,8 +49,7 @@ export function Dashboard({
     importJob?.status === "completed" && importJob.applied ? importJob : null;
   const hotelName =
     knowledge?.values.name ||
-    hotel?.name ||
-    (hotel ? new URL(hotel.website).hostname : "Tu hotel");
+    (hotel ? hotelLabel(hotel) : hotels.length ? "Añadir hotel" : "Tu hotel");
   const updateKnowledge = useCallback((updated: Knowledge) => {
     setKnowledge(updated);
     setMessages([]);
@@ -110,6 +117,9 @@ export function Dashboard({
     } finally {
       if (created) {
         setHotel(created);
+        const { id, name, website } = created;
+        setHotels((previous) => [...previous, { id, name, website }]);
+        window.history.replaceState(null, "", `/dashboard?hotel=${id}`);
         setActive("contenido");
       }
       setBusy(false);
@@ -163,27 +173,25 @@ export function Dashboard({
     <div className="app-shell">
       <aside className="sidebar">
         <Brand />
-        <div className="workspace">
-          <span className="workspace-icon">
-            <Icon name="hotel" />
-          </span>
-          <span>
-            <strong>{hotelName}</strong>
-            <small>Espacio de trabajo</small>
-          </span>
-        </div>
+        <HotelSwitcher
+          hotels={hotels}
+          selectedId={hotel?.id}
+          selectedName={hotelName}
+        />
         <span className="nav-label">MI ESPACIO</span>
         <nav aria-label="Secciones del dashboard">
           {(
             [
               ["hotel", "hotel", "Mi hotel"],
               ["contenido", "book", "Información del hotel"],
+              ["pagina-huespedes", "link", "Página y QR"],
               ["prueba", "chat", "Probar Deni"],
             ] as const
           )
             .filter(
               ([id]) =>
                 (id === "prueba" && !importing) ||
+                (id === "pagina-huespedes" && Boolean(hotel) && !importing) ||
                 (hotel ? id === "contenido" : id === "hotel"),
             )
             .map(([id, icon, label]) => (
@@ -201,8 +209,7 @@ export function Dashboard({
           <span className="mini-deni">d</span>
           <strong>Vamos paso a paso</strong>
           <p>
-            Prepara la información de tu hotel. Después conectaremos la landing
-            y WhatsApp.
+            Prepara la información de tu hotel y compártela con tus huéspedes.
           </p>
         </div>
         <div className="account">
@@ -241,7 +248,9 @@ export function Dashboard({
                 <h1>
                   {hotel
                     ? "Tu hotel tiene mucho que contar."
-                    : "Empecemos por tu hotel."}
+                    : hotels.length
+                      ? "Añade otro hotel."
+                      : "Empecemos por tu hotel."}
                 </h1>
                 <p className="muted">
                   {hotel
@@ -376,8 +385,16 @@ export function Dashboard({
               )}
             </div>
             {!importing && (
-              <aside className="preview-column" id="prueba">
-                <section className="chat-panel">
+              <aside className="preview-column">
+                {hotel && (
+                  <GuestPagePanel
+                    hotelId={hotel.id}
+                    enabled={guestPageEnabled}
+                    hasPublication={Boolean(knowledge?.published)}
+                    onVisibilityChange={setGuestPageEnabled}
+                  />
+                )}
+                <section className="chat-panel" id="prueba">
                   <div className="chat-heading">
                     <span className="deni-avatar">d</span>
                     <div>
@@ -442,13 +459,6 @@ export function Dashboard({
                   <p>
                     Este chat utiliza solo la ficha publicada de tu hotel. Si
                     falta información, ofrece el contacto de recepción.
-                  </p>
-                </div>
-                <div className="next-step-note">
-                  <strong>Después, al alcance de un QR.</strong>
-                  <p>
-                    La landing móvil y la tarjeta imprimible se incorporarán en
-                    el siguiente incremento.
                   </p>
                 </div>
               </aside>

@@ -5,7 +5,10 @@ const mocks = vi.hoisted(() => ({
   hotel: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("../../src/lib/hotels", () => ({ hotelForUser: mocks.hotel }));
+vi.mock("../../src/lib/hotels", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/hotels")>()),
+  hotelForUser: mocks.hotel,
+}));
 vi.mock("../../src/lib/importer/cover", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/importer/cover")>()),
   discoverHotelCover: mocks.discover,

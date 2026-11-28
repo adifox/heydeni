@@ -1,0 +1,93 @@
+.shell {
+  width: min(100% - 2rem, 35rem);
+  margin-inline: auto;
+  padding-block: 1.5rem 2.5rem;
+  overflow-wrap: anywhere;
+}
+
+.brand {
+  margin-bottom: 1.5rem;
+}
+
+.hero {
+  padding: clamp(1.5rem, 6vw, 2.75rem);
+  background: var(--mint);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  margin-bottom: 1.5rem;
+  border-radius: 1rem;
+  background: var(--green-dark);
+  color: var(--white);
+  font-size: 2.125rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.hero h1 {
+  margin-bottom: 0.75rem;
+  font-size: clamp(2rem, 7vw, 2.75rem);
+}
+.hero p {
+  margin-bottom: 0;
+}
+.hero .action {
+  margin-top: 1.5rem;
+  width: 100%;
+  min-height: 3rem;
+  text-align: center;
+  white-space: normal;
+}
+.hero .action svg {
+  flex-shrink: 0;
+}
+.hero .hint {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.stay {
+  padding: 1.5rem;
+  margin-top: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--white);
+}
+.stay h2 {
+  margin-bottom: 0.75rem;
+}
+.stay dl {
+  margin: 0;
+}
+.stay dl div {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 0.5rem;
+  padding-block: 0.625rem;
+}
+.stay dl div + div {
+  border-top: 1px solid var(--line);
+}
+.stay dt {
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.stay dd {
+  margin: 0;
+}
+.contact {
+  margin-top: 1rem;
+  text-align: center;
+}
+.contact a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

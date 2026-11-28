@@ -1,6 +1,6 @@
 # HeyDeni — Plan de integración de la POC
 
-Fecha: 19 de noviembre de 2026. Estado: fases 0–2 implementadas para uso local; landing/QR, IA real y WhatsApp pendientes. Comandos y límites en [README.md](./README.md).
+Fecha: 19 de noviembre de 2026. Estado: fases 0–3 implementadas para uso local. Pendientes la prueba de la tarjeta desde un móvil en un entorno accesible, la IA para el chat y la conexión con WhatsApp. Comandos y límites en [README.md](./README.md).
 
 ## 1. Objetivo y punto de partida
 
@@ -83,6 +83,8 @@ El dashboard muestra fuentes, datos ausentes, errores y cambios. El hotel puede 
 **Aceptación:** una web sencilla produce un borrador revisable; fallos permiten entrada manual; datos no aprobados nunca llegan a la landing o a Deni. Las pruebas de SSRF y prompt injection se bloquean.
 
 ### Fase 3 — Landing móvil, QR y tarjeta
+
+Implementada en local. La página se activa y se oculta desde el dashboard y el QR usa el identificador estable del hotel. La tarjeta se imprime en A6. El enlace a WhatsApp es opcional y se prepara con el número configurado en servidor.
 
 Publicar una proyección de datos aprobados en una URL estable por hotel. Añadir CTA de WhatsApp con referencia pública del establecimiento. Generar QR descargable y una plantilla de tarjeta imprimible, con nombre, explicación, QR y URL legible. Proponer impresión a PDF desde el navegador, con dimensiones y escala indicadas.
 

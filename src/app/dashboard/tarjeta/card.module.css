@@ -1,0 +1,85 @@
+.workspace {
+  padding: 1.5rem 1rem 2.5rem;
+}
+.controls {
+  max-width: 32rem;
+  margin: 0 auto 1.5rem;
+}
+.controls h1 {
+  margin: 1rem 0 0.5rem;
+}
+.controls p {
+  color: var(--muted);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: min(100%, 105mm);
+  min-height: 148mm;
+  margin-inline: auto;
+  padding: 10mm 8mm;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--white);
+  overflow-wrap: anywhere;
+}
+
+.card h2 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  margin: 1rem 0 0.5rem;
+}
+.card p {
+  margin: 0 0 0.5rem;
+}
+.qr {
+  display: block;
+  width: min(100%, 54mm);
+  height: auto;
+  margin-block: auto;
+}
+.url {
+  display: block;
+  width: 100%;
+  font-size: 0.875rem;
+  margin-top: 1rem;
+}
+
+@page guest-card {
+  size: 105mm 148mm;
+  margin: 0;
+}
+@media print {
+  .workspace {
+    page: guest-card;
+    padding: 0;
+  }
+  .controls {
+    display: none;
+  }
+  .card {
+    width: 105mm;
+    min-height: 147mm;
+    border: 0;
+    border-radius: 0;
+    break-inside: avoid;
+  }
+  .longName h2 {
+    font-size: 1.125rem;
+  }
+  .longName .qr {
+    width: 46mm;
+  }
+  .url {
+    color: var(--ink);
+    text-decoration: none;
+  }
+}

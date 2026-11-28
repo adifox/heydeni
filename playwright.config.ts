@@ -20,7 +20,11 @@ export default defineConfig({
         url: "http://127.0.0.1:3100",
         reuseExistingServer: false,
         timeout: 240000,
-        env: { PORT: "3100", HEYDENI_TEST: "1" },
+        env: {
+          PORT: "3100",
+          HEYDENI_TEST: "1",
+          WHATSAPP_CONTACT_NUMBER: process.env.WHATSAPP_CONTACT_NUMBER ?? "",
+        },
         gracefulShutdown: { signal: "SIGTERM", timeout: 20000 },
       },
   projects: [

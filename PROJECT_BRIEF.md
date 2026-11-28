@@ -1,8 +1,8 @@
 # HeyDeni — Project Brief
 
-> Documento de contexto para el desarrollo. Estado: **base local, ficha estructurada e importación web implementadas; extracción IA conectada y probada localmente con autorización; IA del chat, landing/QR y WhatsApp pendientes**.
+> Documento de contexto para el desarrollo. Estado: **base local, ficha estructurada e importación web implementadas; extracción IA conectada y probada localmente con autorización; página móvil y tarjeta con QR implementadas en local; IA del chat y WhatsApp pendientes**.
 > La existencia de código, integraciones o funcionalidades implementadas **no se presupone**: comprobar primero el repositorio.
-> Actualizado: 2026-11-22.
+> Actualizado: 2026-11-28.
 
 ## 1. Resumen ejecutivo
 
@@ -58,7 +58,7 @@ Nunca inventar horarios, precios, características ni disponibilidad. No anuncia
 
 ### Dentro del MVP (prioridad P0/P1)
 
-1. **Multi-hotel:** autenticación y dashboard aislado por establecimiento; controles de acceso por tenant.
+1. **Multi-hotel:** el piloto confirmado es una cadena de tres establecimientos. Una misma cuenta de propietario puede añadir hoteles y elegir el activo en el dashboard. Cada hotel tiene sus propios datos, importación, página, QR y contexto de conversación, con permisos comprobados en servidor. Las invitaciones y los roles por equipo quedan fuera de este incremento.
 2. **Conocimiento editable por hotel:** nombre/identidad, contactos, wifi, horarios, entrada/salida, instalaciones, servicios, condiciones y precios, FAQ y recomendaciones locales aprobadas.
 3. **Asistente multilingüe:** respuestas naturales con contexto del hotel correcto y fundamentadas en sus datos; fallback explícito ante información ausente, incierta o contradictoria.
 4. **WhatsApp Business Platform:** integración oficial, recepción de eventos mediante webhooks y envío de respuestas dentro de los permisos vigentes de Meta.
@@ -144,10 +144,10 @@ La incorporación de cada fase depende de validación comercial y necesidad real
 
 ## 10. Decisiones abiertas a resolver antes o durante la implementación
 
-1. Base local implementada con Next.js/TypeScript, Firebase Emulator, ficha por campos, importación web con fuentes y revisión/publicación; el dashboard incluye una cabecera con foto de la web o URL elegida por el propietario y una única sección «Información del hotel», que reúne los datos y la web de importación; existe un adaptador opcional de extracción con OpenAI, desactivado por defecto para nuevas instalaciones y probado con mocks y dos llamadas reales autorizadas a GPT-6.2 Sol; quedan evaluación de precisión, landing/QR, WhatsApp e IA del chat. Véase [README.md](./README.md).
+1. Base local implementada con Next.js/TypeScript, Firebase Emulator, ficha por campos, importación web con fuentes y revisión/publicación; el dashboard incluye una cabecera con foto de la web o URL elegida por el propietario y una única sección «Información del hotel», que reúne los datos y la web de importación; existe un adaptador opcional de extracción con OpenAI, desactivado por defecto para nuevas instalaciones y probado con mocks y dos llamadas reales autorizadas a GPT-6.2 Sol; la página móvil y la tarjeta con QR están implementadas en local. Quedan la prueba desde un móvil, WhatsApp, IA del chat y la evaluación de precisión. Véase [README.md](./README.md).
 2. Validación con Meta del número propio de HeyDeni elegido para la POC; costes, limitaciones y alta.
 3. Mecanismo robusto de vinculación huésped–hotel (incluido un mismo huésped en varios hoteles).
-4. Implementación de landing móvil y tarjeta con QR; QR directo solo como alternativa posterior.
+4. Página móvil y tarjeta A6 con QR estable implementadas en local. El hotel activa u oculta la página desde el dashboard. El escaneo físico está pendiente de un entorno accesible desde el móvil.
 5. Formato mínimo de la base de conocimiento, gobernanza de datos y validación de contenido.
 6. Método de derivación a recepción que resulte atendible por el hotel.
 7. Modelo de extracción y de chat, política de contexto, costes y evaluación de precisión. La extracción incluye un adaptador OpenAI opcional con límites y fallback, dos pruebas locales autorizadas con GPT-6.2 Sol, sin evaluación formal de precisión; no supone una elección comercial definitiva de proveedor.
@@ -156,4 +156,4 @@ La incorporación de cada fase depende de validación comercial y necesidad real
 
 ## 11. Próximo paso recomendado para Codex
 
-La base ejecutable, registro, permisos por hotel, ficha estructurada, importación web y revisión/publicación están implementados para uso local. Deni responde mediante un adaptador simulado desde la ficha publicada. A petición del usuario se ha añadido un agente opcional que interpreta el texto rastreado y propone campos con citas para revisión; la activación exige configuración explícita y autorización de coste. El usuario autorizó el 22 de noviembre de 2026 conectar su clave y realizar pruebas reales: se completaron dos extracciones de Miraflor Suites con GPT-6.2 Sol, guardadas como borrador sin publicar. La corrección posterior de la recuperación se ha verificado con una importación real de 11 páginas y 48 elementos, incluidas las cinco FAQ y las condiciones de acceso a STARK; la ficha de prueba sigue sin publicar. No cambia las decisiones de WhatsApp ni la obligación de aprobación del hotel. El estado y los comandos están en [README.md](./README.md). Siguiente incremento del [plan](./POC_INTEGRATION_PLAN.md): landing y tarjeta; después conexión de IA real y WhatsApp de prueba, y validación integral. OpenAI está configurado solo en el entorno local. El usuario ha autorizado temporalmente desactivar los cupos diarios global y por hotel para pruebas manuales (`IMPORT_AI_DAILY_CALL_LIMIT=unlimited`); se conservan el recuento y la protección frente a duplicados, y los tests automáticos continúan sin llamadas de pago. No hay despliegues ni envíos de WhatsApp, y esta autorización de pruebas no habilita producción ni otros servicios de pago.
+La base ejecutable, registro, permisos por hotel, ficha estructurada, importación web y revisión/publicación están implementados para uso local. Deni responde mediante un adaptador simulado desde la ficha publicada. A petición del usuario se ha añadido un agente opcional que interpreta el texto rastreado y propone campos con citas para revisión; la activación exige configuración explícita y autorización de coste. El usuario autorizó el 22 de noviembre de 2026 conectar su clave y realizar pruebas reales: se completaron dos extracciones de Miraflor Suites con GPT-6.2 Sol, guardadas como borrador sin publicar. La corrección posterior de la recuperación se ha verificado con una importación real de 11 páginas y 48 elementos, incluidas las cinco FAQ y las condiciones de acceso a STARK; la ficha de prueba sigue sin publicar. No cambia las decisiones de WhatsApp ni la obligación de aprobación del hotel. El estado y los comandos están en [README.md](./README.md). La página móvil y la tarjeta con QR ya están implementadas en local. Siguiente incremento del [plan](./POC_INTEGRATION_PLAN.md): conexión de IA real y WhatsApp de prueba, seguida de validación integral. OpenAI está configurado solo en el entorno local. El usuario ha autorizado temporalmente desactivar los cupos diarios global y por hotel para pruebas manuales (`IMPORT_AI_DAILY_CALL_LIMIT=unlimited`); se conservan el recuento y la protección frente a duplicados, y los tests automáticos continúan sin llamadas de pago. No hay despliegues ni envíos de WhatsApp, y esta autorización de pruebas no habilita producción ni otros servicios de pago.
