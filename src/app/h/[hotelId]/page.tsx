@@ -30,11 +30,15 @@ export default async function GuestPage({
           d
         </span>
         <h1>{hotel.name}</h1>
+        <p className={styles.intro}>
+          Hola, soy Deni, tu concierge durante la estancia.
+        </p>
         {whatsapp ? (
           <>
             <p>
-              Pregunta a Deni por los horarios, servicios y detalles de tu
-              estancia.
+              Pregúntame por el desayuno, el wifi o la hora de salida. Si
+              necesitas ayuda del equipo del hotel, te doy el contacto de
+              recepción.
             </p>
             <a
               className={`button primary ${styles.action}`}

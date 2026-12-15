@@ -38,7 +38,7 @@ export const hotelUpdateSchema = z.union([
 export const chatSchema = z
   .object({
     question: z.string().trim().min(1).max(500),
-    locale: z.enum(["es", "en"]).default("es"),
+    locale: z.enum(["es", "en", "auto"]).default("es"),
   })
   .strict();
 export type HotelInput = z.infer<typeof hotelSchema>;
@@ -51,6 +51,7 @@ export type Answer = {
   text: string;
   kind: "grounded" | "fallback";
   sourceId: string | null;
+  sources?: { label: string; excerpt: string }[];
 };
 export class AppError extends Error {
   constructor(

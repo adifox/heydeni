@@ -1,9 +1,12 @@
+import type { Evidence } from "../information";
+
 export type SourceDocument = {
   id: string;
   url: string;
   text: string;
   fetchedAt: string;
   priority?: number;
+  document?: Evidence["document"];
 };
 export const MAX_INPUT_CHARACTERS = 64000;
 export const MAX_SECTION_CHARACTERS = 5000;

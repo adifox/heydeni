@@ -10,7 +10,7 @@ export async function PUT(
   return api(async () => {
     const user = await requireUser();
     const { hotelId } = await context.params;
-    const input = await readInput(request, saveInformationSchema, 300000);
+    const input = await readInput(request, saveInformationSchema, 370000);
     return {
       knowledge: await saveInformation(
         user.uid,
@@ -18,6 +18,7 @@ export async function PUT(
         input.revision,
         input.values,
         input.items,
+        input.guestAnswerEdits,
       ),
     };
   });

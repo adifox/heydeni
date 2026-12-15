@@ -37,6 +37,10 @@
 .hero p {
   margin-bottom: 0;
 }
+.hero .intro {
+  font-weight: 600;
+  margin-bottom: 0.625rem;
+}
 .hero .action {
   margin-top: 1.5rem;
   width: 100%;

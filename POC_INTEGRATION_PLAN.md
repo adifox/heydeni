@@ -1,6 +1,6 @@
 # HeyDeni — Plan de integración de la POC
 
-Fecha: 19 de noviembre de 2026. Estado: fases 0–3 implementadas para uso local. Pendientes la prueba de la tarjeta desde un móvil en un entorno accesible, la IA para el chat y la conexión con WhatsApp. Comandos y límites en [README.md](./README.md).
+Fecha: 19 de noviembre de 2026. Estado: fases 0–3 implementadas para uso local. La fase 4 ya tiene un adaptador de IA opcional para el chat del dashboard, probado con un proveedor simulado. Pendientes la evaluación con un modelo real, la conexión con WhatsApp y la prueba de la tarjeta desde un móvil en un entorno accesible. Comandos y límites en [README.md](./README.md).
 
 ## 1. Objetivo y punto de partida
 
@@ -93,6 +93,8 @@ Actualizar contenido no cambia el destino del QR; despublicar retira la informac
 **Aceptación:** comprobar en viewport móvil y mediante escaneo físico de una tarjeta impresa. El QR abre el hotel correcto; el CTA prepara el mensaje y no lo envía. La tarjeta no corta texto ni deforma el QR. Cambiar el contenido mantiene válida la tarjeta.
 
 ### Fase 4 — WhatsApp de prueba y modelo real
+
+La cuenta de prueba de Meta mostró una restricción de verificación del negocio. Para la prueba interna se usa el Sandbox de Twilio, con un webhook firmado y un móvil autorizado. Se verificaron desde el móvil la selección del hotel, el cambio confirmado y la derivación a la recepción correcta con el motor local. La [configuración de pruebas](./README.md#prueba-de-whatsapp-con-twilio) admite activar por separado el motor de IA del dashboard. Quedan la prueba de IA con el modelo real y el adaptador para el piloto.
 
 Configurar manualmente la app y los recursos de prueba de Meta, los destinatarios autorizados y un endpoint HTTPS de pruebas. Guardar secretos solo en servidor. Conectar el adaptador IA seleccionado con límites de entrada, salida, tiempo, llamadas y presupuesto.
 

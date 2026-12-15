@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Hotel } from "@/lib/contracts";
 import {
   emptyInformation,
@@ -11,15 +11,18 @@ import {
   type Knowledge,
 } from "@/lib/information";
 import { requestJson } from "@/lib/client";
+import { guestServiceQuestions, MAX_GUEST_ANSWER_LENGTH } from "@/lib/guest-questions";
 import { Icon } from "./icons";
 import { InformationItems } from "./information-items";
 import { ImportProgress } from "./import-progress";
+import { SourceEvidence } from "./source-evidence";
 import type { KnowledgeItem } from "@/lib/information-items";
 
 export function InformationEditor({
   hotel,
   initial,
   initialImport,
+  webImportEnabled,
   onChange,
   onWebsiteChange,
   onImportChange,
@@ -27,6 +30,7 @@ export function InformationEditor({
   hotel: Hotel;
   initial: Knowledge | null;
   initialImport: ImportSummary | null;
+  webImportEnabled: boolean;
   onChange: (value: Knowledge) => void;
   onWebsiteChange: (website: string) => Promise<void>;
   onImportChange: (job: ImportSummary | null) => void;
@@ -52,15 +56,17 @@ export function InformationEditor({
   );
   const [values, setValues] = useState(knowledge.values);
   const [items, setItems] = useState<KnowledgeItem[]>(knowledge.items ?? []);
+  const [guestAnswerDrafts, setGuestAnswerDrafts] = useState<Record<string, string>>({});
   const [job, setJob] = useState(initialImport);
   const [group, setGroup] = useState("general");
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [manualMode, setManualMode] = useState(false);
-  const websiteEditor = useRef<HTMLDetailsElement>(null);
+  const [sourceForm, setSourceForm] = useState<"website" | "document" | null>(null);
   const importing = job?.status === "queued" || job?.status === "running";
 
   useEffect(() => {
@@ -97,6 +103,7 @@ export function InformationEditor({
           setKnowledge(data.knowledge);
           setValues(data.knowledge.values);
           setItems(data.knowledge.items ?? []);
+          setGuestAnswerDrafts({});
           setConfirmed(false);
           setDirty(false);
           onChange(data.knowledge);
@@ -127,9 +134,23 @@ export function InformationEditor({
     id: string,
     change: { content?: string; enabled?: boolean },
   ) {
-    setItems((previous) =>
-      previous.map((item) => (item.id === id ? { ...item, ...change } : item)),
-    );
+    setItems((previous) => {
+      const selected = previous.find((item) => item.id === id);
+      const family = selected?.alternativeTo ?? id;
+      return previous.map((item) => {
+        if (item.id === id) return { ...item, ...change };
+        if (change.enabled && (item.alternativeTo ?? item.id) === family)
+          return { ...item, enabled: false };
+        return item;
+      });
+    });
+    setDirty(true);
+    setConfirmed(false);
+    setNotice("");
+    setError("");
+  }
+  function editGuestAnswer(id: string, answer: string) {
+    setGuestAnswerDrafts((previous) => ({ ...previous, [id]: answer }));
     setDirty(true);
     setConfirmed(false);
     setNotice("");
@@ -152,11 +173,13 @@ export function InformationEditor({
             content,
             enabled,
           })),
+          guestAnswerEdits: Object.entries(guestAnswerDrafts).map(([id, answer]) => ({ id, answer })),
         },
       );
       setKnowledge(data.knowledge);
       setValues(data.knowledge.values);
       setItems(data.knowledge.items ?? []);
+      setGuestAnswerDrafts({});
       setDirty(false);
       setConfirmed(false);
       setNotice(
@@ -216,6 +239,36 @@ export function InformationEditor({
       setBusy(false);
     }
   }
+  async function importDocument(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || importing || dirty) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    data.set("revision", String(knowledge.revision));
+    setBusy(true);
+    setUploading(true);
+    setError("");
+    setNotice("");
+    setConfirmed(false);
+    try {
+      const response = await fetch(`/api/hotels/${hotel.id}/documents`, { method: "POST", body: data });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      setKnowledge(result.knowledge);
+      setValues(result.knowledge.values);
+      setItems(result.knowledge.items ?? []);
+      setGuestAnswerDrafts({});
+      setNotice(result.notice);
+      onChange(result.knowledge);
+      form.reset();
+      setSourceForm(null);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "No se ha podido importar el documento.");
+    } finally {
+      setUploading(false);
+      setBusy(false);
+    }
+  }
   async function saveWebsite(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || importing || dirty) return;
@@ -227,7 +280,7 @@ export function InformationEditor({
     setNotice("");
     try {
       await onWebsiteChange(website);
-      if (websiteEditor.current) websiteEditor.current.open = false;
+      setSourceForm(null);
       setNotice("Web actualizada. Puedes volver a importar la información.");
     } catch (error) {
       setError(
@@ -240,14 +293,24 @@ export function InformationEditor({
     }
   }
   const missing = fieldIds.filter((id) => !values[id]).length;
+  const guestQuestions = useMemo(
+    () => guestServiceQuestions(items, knowledge.guestAnswers, { values }),
+    [items, knowledge.guestAnswers, values],
+  );
+  const guestAnswer = (id: string, saved: string) => guestAnswerDrafts[id] ?? saved;
+  const guestPending = guestQuestions.reduce((total, { questions }) =>
+    total + questions.filter(({ id, answer }) => !guestAnswer(id, answer).trim()).length, 0,
+  );
   const conflicts = Object.keys(knowledge.conflicts).length;
+  const completedImport = job?.status === "completed" && job.applied ? job : null;
+  const sourceActionsDisabled = busy || dirty;
   const hasImportedInformation =
     job?.status === "completed" ||
     Object.keys(knowledge.sources).length > 0 ||
     items.length > 0;
   const showFields =
     !importing &&
-    (manualMode ||
+    (!webImportEnabled || manualMode ||
       job?.status === "completed" ||
       knowledge.revision > 0 ||
       fieldIds.some((id) => Boolean(knowledge.values[id])));
@@ -257,57 +320,97 @@ export function InformationEditor({
         <ImportProgress job={job} website={hotel.website} />
       ) : (
         <>
-          <div className="import-source">
-            <div className="import-source-origin">
-              <span>Web de origen</span>
-              <a
-                href={hotel.website}
-                title={hotel.website}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {new URL(hotel.website).hostname.replace(/^www\./, "")}
-              </a>
-            </div>
-            <button
-              className="button secondary"
-              onClick={importWeb}
-              disabled={busy || importing || dirty}
-            >
-              <Icon name="link" size={16} />
-              {hasImportedInformation
-                ? "Actualizar desde la web"
-                : "Importar desde la web"}
-            </button>
-            <details ref={websiteEditor} className="import-website-edit">
-              <summary>Cambiar web</summary>
-              <form onSubmit={saveWebsite} className="stack">
+          <div className="import-source" role="group" aria-label="Fuentes de información">
+            <div className="import-source-row">
+              <span className="import-source-icon">
+                <Icon name="link" />
+              </span>
+              <div className="import-source-copy">
+                <h3>Web de origen</h3>
+                <a
+                  href={hotel.website}
+                  title={hotel.website}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {new URL(hotel.website).hostname.replace(/^www\./, "")}
+                </a>
+                {completedImport && (
+                  <p role="status">
+                    {completedImport.pagesRead}{" "}
+                    {completedImport.pagesRead === 1 ? "página consultada" : "páginas consultadas"}
+                    {Boolean(completedImport.coverage?.itemsFound) &&
+                      ` · ${completedImport.coverage?.itemsFound} elementos recuperados`}
+                    {Boolean(completedImport.coverage?.faqFound) &&
+                      ` · ${completedImport.coverage?.faqFound} preguntas frecuentes`}
+                  </p>
+                )}
+              </div>
+              <div className="import-source-actions">
+                {webImportEnabled && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={importWeb}
+                    disabled={sourceActionsDisabled}
+                  >
+                    {hasImportedInformation ? "Actualizar desde la web" : "Importar desde la web"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="import-source-link"
+                  aria-expanded={sourceForm === "website"}
+                  aria-controls="hotel-website-form"
+                  onClick={() => setSourceForm(sourceForm === "website" ? null : "website")}
+                  disabled={sourceActionsDisabled}
+                >
+                  Cambiar web
+                </button>
+              </div>
+              <form id="hotel-website-form" onSubmit={saveWebsite} className="import-source-form" hidden={sourceForm !== "website"}>
                 <label>
                   Web del hotel
-                  <input
-                    name="website"
-                    type="url"
-                    required
-                    maxLength={500}
-                    defaultValue={hotel.website}
-                    disabled={busy || importing || dirty}
+                  <input name="website" type="url" required maxLength={500}
+                    defaultValue={hotel.website} key={hotel.website} disabled={sourceActionsDisabled}
                   />
                 </label>
-                <button
-                  className="button secondary"
-                  disabled={busy || importing || dirty}
-                >
-                  Guardar web
-                </button>
+                <button className="button secondary" disabled={sourceActionsDisabled}>Guardar web</button>
               </form>
-            </details>
-            {dirty && (
-              <p className="field-help">
-                Guarda el borrador antes de actualizar los datos o cambiar la
-                web.
-              </p>
-            )}
+            </div>
+            <div className="import-source-row">
+              <span className="import-source-icon">
+                <Icon name="document" />
+              </span>
+              <div className="import-source-copy">
+                <h3>Documentos del hotel</h3>
+                <p>PDF con texto o Word (.docx) · Hasta 4&nbsp;MB</p>
+              </div>
+              <div className="import-source-actions">
+                <button
+                  type="button"
+                  className="button primary"
+                  aria-expanded={sourceForm === "document"}
+                  aria-controls="hotel-document-form"
+                  onClick={() => setSourceForm(sourceForm === "document" ? null : "document")}
+                  disabled={sourceActionsDisabled}
+                >
+                  Importar documento
+                </button>
+              </div>
+              <form id="hotel-document-form" onSubmit={importDocument} className="import-source-form" hidden={sourceForm !== "document"}>
+                <label>
+                  Documento del hotel
+                  <input name="file" type="file" accept=".pdf,.docx" required disabled={sourceActionsDisabled} />
+                </label>
+                <button className="button secondary" disabled={sourceActionsDisabled}>
+                  {uploading ? "Leyendo el documento…" : "Añadir al borrador"}
+                </button>
+                {uploading && <p className="field-help" role="status">Estamos leyendo el documento.</p>}
+              </form>
+            </div>
           </div>
+          {dirty && <p className="field-help import-source-note">Guarda el borrador antes de modificar las fuentes de información.</p>}
           {job &&
             (job.status === "failed" ||
               !job.applied ||
@@ -362,6 +465,7 @@ export function InformationEditor({
               ["breakfast", "Desayuno"],
               ["stay", "Entrada y salida"],
               ["services", "Servicios"],
+              ["guest-questions", `Preguntas por completar${guestPending ? ` (${guestPending})` : ""}`],
               ["faq", "Preguntas frecuentes"],
               ["policy", "Condiciones"],
             ].map(([id, label]) => (
@@ -438,7 +542,7 @@ export function InformationEditor({
                     {candidates && (
                       <div className="conflict-note">
                         <strong>
-                          La web ofrece datos distintos. Elige o escribe el
+                          Las fuentes ofrecen datos distintos. Elige o escribe el
                           correcto.
                         </strong>
                         {candidates.map((candidate) => (
@@ -467,23 +571,7 @@ export function InformationEditor({
                           Ver fuentes ({knowledge.sources[id]!.length})
                         </summary>
                         {knowledge.sources[id]!.map((source, index) => (
-                          <div key={`${source.url}-${index}`}>
-                            <a
-                              href={source.url}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              {new URL(source.url).hostname}
-                              {new URL(source.url).pathname}
-                            </a>
-                            <p>{source.excerpt}</p>
-                            <span>
-                              Consultada el{" "}
-                              {new Date(source.fetchedAt).toLocaleDateString(
-                                "es-ES",
-                              )}
-                            </span>
-                          </div>
+                          <SourceEvidence source={source} key={`${source.url}-${index}`} />
                         ))}
                       </details>
                     ) : values[id] ? (
@@ -504,6 +592,41 @@ export function InformationEditor({
                 disabled={busy || importing}
                 onChange={editItem}
               />
+            )}
+            {group === "guest-questions" && (
+              <div className="knowledge-items guest-questions">
+                {guestQuestions.length ? (
+                  <>
+                    <p className="field-help">
+                      Completa los datos que conozcas. Las respuestas se incorporarán a Deni al publicar la ficha.
+                    </p>
+                    {guestQuestions.map(({ id, title, questions }, index) => {
+                      const pending = questions.filter((question) =>
+                        !guestAnswer(question.id, question.answer).trim(),
+                      ).length;
+                      return (
+                        <details className="knowledge-item" key={id} open={index === 0}>
+                          <summary>
+                            {title}<span> · {pending ? `${pending} por completar` : "Completado"}</span>
+                          </summary>
+                          {questions.map(({ id: questionId, question, answer }) => (
+                            <label className="guest-question" key={questionId}>
+                              {question}
+                              <textarea
+                                value={guestAnswer(questionId, answer)}
+                                onChange={(event) => editGuestAnswer(questionId, event.target.value)}
+                                maxLength={MAX_GUEST_ANSWER_LENGTH}
+                                rows={2}
+                                disabled={busy || importing}
+                              />
+                            </label>
+                          ))}
+                        </details>
+                      );
+                    })}
+                  </>
+                ) : <p className="empty-note">No hay preguntas pendientes en los servicios incluidos.</p>}
+              </div>
             )}
             <div className="form-footer">
               <span className="field-help">

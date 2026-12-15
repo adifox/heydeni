@@ -6,6 +6,7 @@ import { readKnowledge } from "@/lib/knowledge";
 import { ImportError } from "@/lib/importer/network";
 import { AppError } from "@/lib/contracts";
 import { importSummary } from "@/lib/information";
+import { appConfig } from "@/lib/app-config";
 type Context = { params: Promise<{ hotelId: string }> };
 export const runtime = "nodejs";
 export async function GET(_request: Request, context: Context) {
@@ -23,6 +24,8 @@ export async function POST(request: Request, context: Context) {
     const { uid } = await requireUser();
     const { hotelId } = await context.params;
     await readInput(request, z.object({}).strict());
+    if (appConfig().mode === "cloud")
+      throw new AppError(503, "En este entorno, completa la ficha o importa un PDF o Word.");
     try {
       return { job: importSummary(await queueImport(uid, hotelId)) };
     } catch (error) {

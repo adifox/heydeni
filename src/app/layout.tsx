@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "HeyDeni · El asistente de tu hotel",
+  title: "HeyDeni · El concierge de tu hotel, en WhatsApp",
   description:
     "Prepara la información de tu hotel y prueba Deni en un entorno local.",
   robots: { index: false, follow: false },

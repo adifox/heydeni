@@ -1,4 +1,4 @@
-// Fail closed: esta versión no puede conectarse a Firebase real, tampoco por accidente.
+// El modo local solo admite proyectos demo y emuladores en loopback.
 export function localConfig(
   env: Record<string, string | undefined> = process.env,
 ) {
@@ -8,6 +8,8 @@ export function localConfig(
   const origin = env.APP_ORIGIN;
   const loopback = /^127\.0\.0\.1:\d{2,5}$/;
   if (
+    (env.FIREBASE_MODE && env.FIREBASE_MODE !== "emulator") ||
+    env.VERCEL === "1" ||
     !projectId?.startsWith("demo-") ||
     !authHost ||
     !loopback.test(authHost) ||

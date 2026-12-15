@@ -1,9 +1,10 @@
 import type { Answer, Hotel } from "./contracts";
+import { approvedGuestAnswer } from "./guest-questions";
 import type { PublishedInformation } from "./information";
 
 // Adaptador local determinista. La redacción con modelo IA sigue pendiente.
 export function answerWithApprovedInformation(
-  hotel: Hotel,
+  hotel: Pick<Hotel, "id" | "receptionEmail">,
   published: PublishedInformation | null,
   question: string,
   locale: "es" | "en",
@@ -23,6 +24,14 @@ export function answerWithApprovedInformation(
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
+  const guestAnswer = valid && locale === "es" && approvedGuestAnswer(published?.items ?? [], question);
+  if (guestAnswer) {
+    return {
+      text: guestAnswer.content,
+      kind: "grounded",
+      sourceId: `information:${published!.version}:item:${guestAnswer.id}`,
+    };
+  }
   if (
     !valid ||
     locale !== "es" ||

@@ -2,11 +2,11 @@
 
 POC local con registro, sesión, perfil de hotel, importación de su web y ficha de información con campos, servicios, instalaciones, preguntas frecuentes y condiciones con fuentes. El propietario revisa el borrador, completa lo que falta y publica una versión que Deni puede consultar.
 
-El hotel **no redacta respuestas**. Mantiene datos como inicio/fin del desayuno, ubicación, entrada/salida, wifi, aparcamiento y servicios. Puede activar una página para huéspedes y generar su tarjeta con QR. Deni sigue siendo un adaptador simulado que compone respuestas desde la ficha publicada. La redacción con IA y la recepción y respuesta de mensajes por WhatsApp están pendientes.
+El hotel **no redacta respuestas**. Mantiene datos como inicio/fin del desayuno, ubicación, entrada/salida, wifi, aparcamiento y servicios. Puede activar una página para huéspedes y generar su tarjeta con QR. El chat del dashboard tiene un modo simulado y un modo opcional con IA que usa la ficha publicada. La prueba interna de recepción y respuesta en WhatsApp se configura con el Sandbox de Twilio.
 
 ## Arranque
 
-Requisitos: Node.js 22+ y JDK 21+. No hace falta cuenta Firebase cloud ni claves de IA.
+Requisitos: Node.js 22.13 o posterior y JDK 21+. No hace falta cuenta Firebase cloud ni claves de IA.
 
 ```sh
 npm ci
@@ -15,11 +15,28 @@ npm run dev
 
 Abrir [HeyDeni local](http://127.0.0.1:3000) o [localhost](http://localhost:3000). Ambas direcciones funcionan en el puerto configurado; la sesión pertenece al nombre utilizado. El script inicia Auth, Firestore, el trabajador de importación y Next.js. Tras actualizar desde la primera entrega, reinicia `npm run dev` para activar el nuevo trabajador.
 
-El proceso usa exclusivamente emuladores. Una importación solicitada explícitamente consulta la web pública indicada; al abrir el dashboard también puede consultarla para obtener los metadatos de su foto de portada. La IA de pago está desactivada por defecto y no hay envíos de WhatsApp. La primera ejecución descarga el emulador de Firestore y necesita internet.
+El proceso usa exclusivamente emuladores de Firebase. Una importación solicitada explícitamente consulta la web pública indicada; al abrir el dashboard también puede consultarla para obtener los metadatos de su foto de portada. La IA de pago y el Sandbox de WhatsApp están desactivados por defecto. La primera ejecución descarga el emulador de Firestore y necesita internet.
 
 Java debe ser 21+: configura `JAVA_HOME` con tu instalación si hace falta. En la máquina de esta entrega hay un JDK local en `.local/java/Contents/Home`; el script lo detecta antes que Java del sistema. Esa copia es local e ignorada por git; otras máquinas necesitan instalar un JDK, por ejemplo [Eclipse Temurin 21](https://adoptium.net/temurin/releases/?version=21).
 
 Solo se escucha en `127.0.0.1`: puertos 3000 (web), 9099 (Auth), 8080 (Firestore), 4400 (hub) y 4500 (logging). Al detener con Ctrl+C se exportan los datos a `.local/data` y se restauran al volver a arrancar. No forzar el cierre si se quieren conservar los cambios recientes.
+
+## Conectar una preview de Vercel con Firebase
+
+1. Utiliza el proyecto Firebase de pruebas con **Authentication → Correo electrónico/contraseña** y Firestore **Standard**, base `(default)` en modo de producción. Las reglas iniciales bloquean el acceso directo desde el navegador. HeyDeni consulta Firestore desde el servidor con Firebase Admin.
+2. Usa la cuenta de Firebase Admin SDK que Firebase crea con el proyecto de pruebas. En la consola de Firebase, abre **Configuración del proyecto → Cuentas de servicio → Generar nueva clave privada** y carga el JSON directamente como secreto de Vercel. Si prefieres una identidad dedicada con permisos acotados, crea una cuenta de servicio en Google Cloud y asígnale **Firebase Authentication Admin** (`roles/firebaseauth.admin`) y **Cloud Datastore User** (`roles/datastore.user`).
+3. En el entorno **Preview** de Vercel, configura:
+
+   - `FIREBASE_MODE=cloud`
+   - `FIREBASE_PROJECT_ID` con el `projectId` del proyecto de pruebas.
+   - `FIREBASE_WEB_API_KEY` con el `apiKey` de la app web registrada en Firebase.
+   - `FIREBASE_SERVICE_ACCOUNT_JSON` con el contenido completo del JSON de la cuenta de servicio, como secreto del servidor.
+   - `APP_ORIGIN` con el origen HTTPS estable de la preview, sin barra final. Abre esa misma dirección para iniciar sesión. HeyDeni usa ese origen para verificar envíos de formularios y construir los enlaces de los QR.
+
+   Configura únicamente las variables anteriores en la primera preview. Los interruptores de IA y las credenciales de Twilio se pueden configurar cuando toque validar esos flujos. El modo cloud rechaza las variables de los emuladores y las pruebas automáticas siguen trabajando en local.
+4. Selecciona Frankfurt como región de las funciones si Firestore está en Frankfurt. Tras desplegar en una preview protegida, crea una cuenta de prueba, da de alta un hotel, importa un PDF o Word, publica la ficha y abre el enlace del QR desde la preview.
+
+En esta fase cloud, la ficha se puede completar a mano y con documentos. El rastreo web y la búsqueda automática de fotos quedan pendientes de su ejecutor externo. El desarrollo local sigue permitiendo ambos.
 
 ## Cómo probar el recorrido
 
@@ -27,11 +44,16 @@ Solo se escucha en `127.0.0.1`: puertos 3000 (web), 9099 (Auth), 8080 (Firestore
 2. Introducir únicamente la URL del hotel y pulsar **Conectar e importar**. Se crea la ficha y se inicia la importación del nombre, contacto y demás datos disponibles; lo ausente queda vacío. El ejemplo tiene una URL ficticia; para importar hay que guardar la URL de una web real.
 3. Durante la importación, el dashboard muestra un panel de Deni con el estado real del trabajo. Los campos, la publicación y la conversación de prueba aparecen al terminar. Tras crear el hotel, todos sus datos se mantienen en **Información del hotel**. El nombre y contacto se pueden corregir en **Datos básicos**; ambos deben completarse antes de publicar. El resumen de páginas y elementos recuperados aparece bajo el título. La fila **Web de origen** permite abrir la fuente, **Actualizar desde la web** para repetir la extracción o **Cambiar web** para corregir la URL. Antes de la primera extracción, la acción se llama **Importar desde la web**. Los avisos de errores o cobertura parcial siguen visibles. Si falla, se puede reintentar o elegir **Completar manualmente**. El trabajo se guarda en Firestore y continúa aunque se cierre el navegador; al volver se recupera su estado.
 4. Abrir los apartados **Datos básicos**, **Desayuno**, **Entrada y salida** y **Servicios**. Se muestran los valores encontrados y sus fuentes; lo no encontrado permanece vacío.
+   En **Preguntas por completar**, Deni propone dudas de huéspedes sobre los servicios incluidos, agrupadas por servicio. La propuesta se basa en los datos de la ficha y las FAQ importadas. Se puede guardar un horario, una condición o el dato que falte. Las respuestas completadas se incorporan como preguntas frecuentes al publicar y las preguntas vacías no bloquean la publicación.
 5. Resolver los campos contradictorios eligiendo o escribiendo el valor correcto. Los datos aportados manualmente se conservan al reimportar.
 6. Guardar el borrador, confirmar que se ha revisado la ficha y pulsar **Publicar información**. Guardar/importar nunca publica automáticamente.
 7. Probar Deni. Usa solo la última versión publicada del hotel correcto. Si faltan datos, facilita contacto humano. Editar el borrador conserva la publicación anterior hasta confirmar otra versión.
 
 La recuperación de acceso usa los enlaces locales del emulador; no envía emails reales. No compartir la salida privada del emulador ni sus enlaces temporales. Utilizar datos ficticios de usuarios; no introducir datos de huéspedes.
+
+En **Información del hotel → Importar documento** se puede subir un PDF con texto seleccionable (hasta 30 páginas) o un Word (.docx), de hasta 4 MB y 64.000 caracteres de texto. La lectura básica reconoce campos, secciones de servicios con encabezado y preguntas con su respuesta. Se conserva el nombre del archivo, la página del PDF y la cita de cada propuesta. El archivo completo se procesa en memoria. Si las condiciones de un servicio difieren de las ya importadas, la ficha permite elegir la versión en Servicios, Preguntas frecuentes o Condiciones. La publicación requiere resolver los campos incompatibles.
+
+La lectura básica se ejecuta en el servidor local. Para activar el análisis opcional de texto con OpenAI, usa `DOCUMENT_EXTRACTION_MODE=openai` junto con la configuración del importador. Esta opción comparte el cupo de extracción de la web y puede proponer respuestas a las preguntas pendientes de la ficha. Para el piloto, usa documentación dirigida a huéspedes del establecimiento seleccionado.
 
 Para gestionar varios establecimientos, abre el selector con el nombre del hotel y pulsa **Añadir hotel**. Introduce la URL de la página de ese establecimiento. Cada hotel tiene su propia importación, ficha, conversación de prueba, página y QR. El selector funciona también mientras hay una importación en marcha. Las cuentas existentes conservan su primer hotel y sus enlaces. Al actualizar una sesión de desarrollo que ya estaba en marcha, reinicia `npm run dev` para cargar el importador actualizado.
 
@@ -59,7 +81,33 @@ Después de aprobar la ficha, en **Página y QR** pulsa **Activar página**. La 
 
 En **Ver tarjeta y QR** puedes descargar el PNG o imprimir la tarjeta A6 al 100 % desde el navegador. También puedes guardarla como PDF desde el diálogo de impresión. El enlace se construye con el origen configurado del servidor. En local apunta a `127.0.0.1`, por lo que se abre desde el mismo ordenador. Para probarlo desde un móvil hará falta un entorno accesible desde el dispositivo.
 
-Republicar la ficha mantiene la URL. **Ocultar página** retira el acceso y conserva tanto la ficha aprobada como el enlace para una futura reactivación. El botón de WhatsApp aparece si se configura `WHATSAPP_CONTACT_NUMBER` en `.env.local` y se reinicia la app. Abre el chat con un mensaje preparado y la referencia del hotel. El huésped debe enviarlo y la respuesta de Deni por ese canal se implementará en la fase 4.
+Republicar la ficha mantiene la URL. **Ocultar página** retira el acceso y conserva tanto la ficha aprobada como el enlace para una futura reactivación. El botón de WhatsApp aparece con el Sandbox configurado o con `WHATSAPP_CONTACT_NUMBER` en `.env.local`. Abre el chat con un mensaje preparado y la referencia del hotel. El usuario debe enviarlo desde WhatsApp.
+
+## Prueba de WhatsApp con Twilio
+
+El [Sandbox de WhatsApp](https://www.twilio.com/docs/whatsapp/sandbox) usa su número compartido. Vincula primero el móvil de prueba con el QR de Twilio y el mensaje de unión.
+
+1. Con la app en el puerto 3000, ejecuta `node scripts/twilio-relay.mjs`. El relay escucha en `127.0.0.1:3081` y solo admite el `POST` del webhook. Si HeyDeni usa otro puerto, antepón `PORT=<puerto>` al comando.
+2. Abre un túnel HTTPS **al relay**. Por ejemplo, con [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/), ejecuta `cloudflared tunnel --url http://127.0.0.1:3081`. Añade `/api/whatsapp/twilio` al origen HTTPS que te devuelva.
+3. En `.env.local`, pon esa URL completa en `TWILIO_WHATSAPP_WEBHOOK_URL`. Añade el `TWILIO_ACCOUNT_SID` y el `TWILIO_AUTH_TOKEN` de la consola y tu móvil de prueba en `TWILIO_WHATSAPP_TEST_PHONE` con formato internacional y `+`. Los cuatro valores activan el Sandbox al reiniciar HeyDeni. Mantén el token en el archivo local ignorado por git.
+4. En Twilio, abre **Sandbox settings → When a message comes in**. Pega la misma URL HTTPS, selecciona **POST** y pulsa **Save**. Si reinicias el túnel y cambian el origen HTTPS o las credenciales, actualiza ambos lados y reinicia HeyDeni.
+5. Activa una ficha publicada en **Página y QR**. Desde el móvil, envía el mensaje preparado de su CTA. Si la página solo abre en el ordenador, copia allí el texto preparado y envíalo desde el móvil vinculado. Pregunta por un horario aprobado, abre la página de un segundo hotel y responde `CAMBIAR` para confirmar el nuevo contexto.
+
+La prueba usa el motor local de respuestas de Deni por defecto y siempre consulta la última ficha publicada de una página activa. El webhook comprueba la firma y responde al móvil autorizado. Firestore local conserva un identificador derivado del móvil, la referencia del hotel y hasta 100 identificadores de mensajes en la ventana de deduplicación de 24 horas. El contexto caduca tras 24 horas. Si se pierde la respuesta HTTP después del registro de un mensaje, un reintento no vuelve a generar el envío. Para cerrar la prueba, detén el túnel y el relay y quita las variables del Sandbox de `.env.local`.
+
+Para probar preguntas abiertas en español e inglés, activa `ALLOW_PAID_WHATSAPP_AI_CALLS=true` en `.env.local` después de autorizar la prueba con coste. WhatsApp usa el modelo y los contadores diarios globales y por hotel del chat. Tiene su propio interruptor de activación. Con `CHAT_AI_DAILY_CALL_LIMIT=unlimited`, la llamada desde WhatsApp aplica un tope de 10 a los contadores compartidos. El modelo recibe la pregunta y las fuentes aprobadas, sin el número ni el historial. El webhook concede hasta 7 segundos a la generación y deriva a recepción si se agota el plazo o falta información confirmada. Si durante la generación cambia el contexto del hotel, se descarta la respuesta anterior.
+
+Cuando el huésped pide una visión general, Deni muestra hasta cuatro servicios principales de la ficha publicada del hotel activo. Da prioridad a piscinas, spa, restauración y gimnasio si figuran en la ficha. Para este resumen usa los títulos aprobados directamente. Las preguntas específicas siguen el flujo habitual. Si hace falta ayuda durante la estancia, Deni invita al huésped a acercarse a recepción.
+
+## Chat de Deni con IA
+
+**Probar Deni** consulta la última ficha publicada del hotel seleccionado. En el modo con IA, el modelo recibe solo la pregunta actual y campos, servicios, preguntas frecuentes y condiciones publicados de ese hotel. El nombre y algunos contactos se tratan por separado: el email de recepción se incluye localmente al derivar. La selección da prioridad a los elementos que coinciden con la consulta y conserva los bloques completos dentro de un límite de 32.000 caracteres de fuentes serializadas.
+
+Deni admite español e inglés. Las respuestas generadas muestran los fragmentos de la ficha que se citaron. El servidor comprueba las citas y descarta cifras que no aparezcan en ellas. La validación de citas no acredita por sí sola que la interpretación sea exacta. Si falta información, el modelo no entrega una respuesta válida, se agota el cupo o cambia la ficha publicada durante la consulta, el servidor facilita el contacto aprobado de recepción si está disponible.
+
+El modo de pago se activa por separado con `ALLOW_PAID_CHAT_AI_CALLS=true`, la variable `OPENAI_API_KEY` existente, `OPENAI_CHAT_MODEL`, `CHAT_AI_DAILY_CALL_LIMIT` y, si el modelo lo admite, `OPENAI_CHAT_REASONING_EFFORT`. Configura estos valores en `.env.local` solo tras autorizar las llamadas de chat y reinicia la app. La configuración de extracción no activa el chat y los tests bloquean cualquier llamada real.
+
+Cada consulta se registra antes de enviarse. El cupo diario habitual, en UTC, se configura entre 1 y 60 llamadas en total y admite hasta 10 por hotel. Para pruebas locales autorizadas, `CHAT_AI_DAILY_CALL_LIMIT=unlimited` quita ambos cupos y conserva el recuento. Para volver al cupo habitual, usa un número. `CHAT_AI_TRIAL_EXPIRES_AT` puede fijar el fin de una prueba con una fecha ISO 8601. El límite de respuesta es de 1.000 tokens y el tiempo de espera del proveedor es de 15 segundos. Cada petición envía un único mensaje a Responses con `store: false`. HeyDeni guarda contadores y consumo comunicado por el proveedor, sin guardar las preguntas ni las respuestas. Usa datos ficticios durante las pruebas.
 
 ## Agente de extracción opcional
 
@@ -132,13 +180,13 @@ Esta opción crea únicamente cuentas/hoteles de prueba y procesa solo sus IDs d
 - `src/lib/importer/`: transporte seguro, rastreo y extracción.
 - `src/lib/import-jobs.ts`, `scripts/import-worker.ts`: trabajos persistentes y recuperación.
 - `src/lib/hotels.ts`, `auth.ts`: permisos por hotel y sesión verificada en servidor.
-- `src/lib/deni.ts`: adaptador de respuestas desde la ficha publicada; sin modelo IA.
+- `src/lib/deni.ts`, `deni-ai.ts` y `deni-provider.ts`: simulación, respuestas con fuentes aprobadas y adaptador de IA con cupos.
 - `firestore.rules`: acceso directo denegado; toda operación privada pasa por el backend autorizado.
 
 ## Límites del entorno local
 
-Los tokens del emulador no están firmados para producción y las cookies son HTTP local. No exponer la app ni los emuladores a internet. Antes del piloto: Firebase real, HTTPS, ejecutor duradero gestionado, límites distribuidos, privacidad/retención/borrado y revisión de las condiciones de Meta para el número compartido de HeyDeni.
+Los tokens del emulador son exclusivos del entorno local. La preview cloud usa un proyecto Firebase distinto y cookies seguras sobre HTTPS. Antes de abrir el piloto: ejecutor duradero gestionado, límites distribuidos, privacidad/retención/borrado y revisión de las condiciones de Meta para el número compartido de HeyDeni.
 
 La auditoría de dependencias de ejecución tras este incremento no detectó incidencias conocidas; la completa señaló 13 incidencias moderadas transitivas del CLI de Firebase. No se aplicó el downgrade incompatible propuesto por `--force`. ESLint 9 se mantiene por compatibilidad con los plugins de Next.js. Revisar estas herramientas antes de desplegar; esto no equivale a una auditoría de seguridad del producto.
 
-El siguiente incremento del [plan](./POC_INTEGRATION_PLAN.md) es la IA para las respuestas de Deni y WhatsApp de prueba, con evaluación de respuestas y permisos.
+El siguiente incremento del [plan](./POC_INTEGRATION_PLAN.md) es evaluar desde el móvil las respuestas del Sandbox con el modelo real.

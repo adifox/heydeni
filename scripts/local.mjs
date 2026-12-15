@@ -11,6 +11,7 @@ if (!Number.isInteger(port) || port < 1024 || port > 65535)
   throw new Error("Puerto local no válido.");
 const env = {
   ...process.env,
+  FIREBASE_MODE: "emulator",
   FIREBASE_PROJECT_ID: "demo-heydeni",
   FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
   FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
@@ -141,7 +142,7 @@ if (!ready) {
     ]);
   }
   console.log(
-    `\nHeyDeni local: ${env.APP_ORIGIN}\nSolo emuladores. WhatsApp desactivado. Extracción IA: ${env.IMPORT_EXTRACTION_MODE === "openai" && env.ALLOW_PAID_AI_CALLS === "true" ? (env.IMPORT_AI_DAILY_CALL_LIMIT === "unlimited" ? "sin cupo diario (pruebas locales)" : "configurada con límites") : "desactivada"}.\n`,
+    `\nHeyDeni local: ${env.APP_ORIGIN}\nSolo emuladores. Extracción IA: ${env.IMPORT_EXTRACTION_MODE === "openai" && env.ALLOW_PAID_AI_CALLS === "true" ? (env.IMPORT_AI_DAILY_CALL_LIMIT === "unlimited" ? "sin cupo diario (pruebas locales)" : "configurada con límites") : "desactivada"}.\n`,
   );
   launch([
     "node_modules/next/dist/bin/next",

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { requestJson } from "@/lib/client";
 import { Icon } from "./icons";
 
-export function AuthForm() {
+export function AuthForm({ local }: { local: boolean }) {
   const router = useRouter();
   const [mode, setMode] = useState<"register" | "login" | "reset">("register");
   const [busy, setBusy] = useState(false);
@@ -24,7 +24,9 @@ export function AuthForm() {
       });
       if (mode === "reset")
         setNotice(
-          "Si la cuenta existe, se ha generado un enlace de recuperación. En este entorno local se consulta en la salida del emulador, no se envía un email.",
+          local
+            ? "Si la cuenta existe, el enlace de recuperación estará disponible en la salida del emulador."
+            : "Si la cuenta existe, recibirás un email para restablecer tu contraseña.",
         );
       else {
         router.push("/dashboard");
@@ -71,7 +73,7 @@ export function AuthForm() {
       </h1>
       <p className="muted">
         {mode === "register"
-          ? "Crea tu espacio y empieza a preparar el asistente de tu hotel."
+          ? "Crea tu espacio y prepara a Deni, el concierge de tu hotel."
           : mode === "login"
             ? "Entra para mantener al día la información de tu hotel."
             : "Introduce el email con el que creaste tu cuenta."}
@@ -142,7 +144,7 @@ export function AuthForm() {
               ? "Crear mi cuenta"
               : mode === "login"
                 ? "Entrar a mi hotel"
-                : "Generar enlace de recuperación"}
+                : local ? "Generar enlace de recuperación" : "Enviar email de recuperación"}
         </button>
       </form>
       <button
@@ -151,17 +153,21 @@ export function AuthForm() {
       >
         {mode === "reset" ? "Volver al acceso" : "¿Has olvidado tu contraseña?"}
       </button>
-      <div className="divider">
-        <span>¿Solo quieres echar un vistazo?</span>
-      </div>
-      <button className="button secondary full" onClick={demo} disabled={busy}>
-        <Icon name="spark" size={18} />
-        Entrar con un hotel de ejemplo
-      </button>
-      <p className="privacy-note">
-        <Icon name="shield" size={16} />
-        Prueba local. Datos ficticios y sin envíos de WhatsApp.
-      </p>
+      {local && (
+        <>
+          <div className="divider">
+            <span>¿Solo quieres echar un vistazo?</span>
+          </div>
+          <button className="button secondary full" onClick={demo} disabled={busy}>
+            <Icon name="spark" size={18} />
+            Entrar con un hotel de ejemplo
+          </button>
+          <p className="privacy-note">
+            <Icon name="shield" size={16} />
+            Prueba local. Datos ficticios y sin envíos de WhatsApp.
+          </p>
+        </>
+      )}
     </div>
   );
 }

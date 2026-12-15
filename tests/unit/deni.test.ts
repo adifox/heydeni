@@ -37,7 +37,7 @@ describe("Deni simulado: ficha publicada y aislamiento", () => {
     "deriva sin inventar un contacto mientras el alta está incompleta (%s)",
     (locale) => {
       const answer = answerWithApprovedInformation(
-        { ...hotel, name: "", receptionEmail: "" },
+        { id: hotel.id, receptionEmail: "" },
         null,
         "Desayuno",
         locale,

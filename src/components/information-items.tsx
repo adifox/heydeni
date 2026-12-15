@@ -1,5 +1,6 @@
 "use client";
 import type { KnowledgeItem } from "@/lib/information-items";
+import { SourceEvidence } from "./source-evidence";
 export function InformationItems({
   items,
   disabled,
@@ -33,6 +34,9 @@ export function InformationItems({
               <span>Incluir</span>
             </label>
           </div>
+          {item.alternativeTo && (
+            <p className="field-help">Versión alternativa. Compárala con el elemento del mismo nombre y elige cuál quieres incluir.</p>
+          )}
           <p className="knowledge-item-content">{item.content}</p>
           <details>
             <summary>Corregir información</summary>
@@ -52,17 +56,7 @@ export function InformationItems({
           <details className="field-sources">
             <summary>Ver fuentes ({item.sources.length})</summary>
             {item.sources.map((source, index) => (
-              <div key={`${source.url}-${index}`}>
-                <a href={source.url} target="_blank" rel="noreferrer">
-                  {new URL(source.url).hostname}
-                  {new URL(source.url).pathname}
-                </a>
-                <p>{source.excerpt}</p>
-                <span>
-                  Consultada el{" "}
-                  {new Date(source.fetchedAt).toLocaleDateString("es-ES")}
-                </span>
-              </div>
+              <SourceEvidence source={source} key={`${source.url}-${index}`} />
             ))}
           </details>
           {!item.enabled && (
@@ -74,8 +68,7 @@ export function InformationItems({
       ))}
       {!items.length && (
         <p className="empty-note">
-          No se ha recuperado información de este apartado. Puedes volver a
-          importar la web.
+          No se ha recuperado información de este apartado. Puedes actualizar la web o importar un documento.
         </p>
       )}
     </div>

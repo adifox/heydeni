@@ -3,6 +3,7 @@ import { api, limitAuth, readInput } from "@/lib/http";
 import { AppError, credentialsSchema } from "@/lib/contracts";
 import { authRequest, endSession, startSession } from "@/lib/auth";
 import { createDemo } from "@/lib/demo";
+import { appConfig } from "@/lib/app-config";
 
 export const runtime = "nodejs";
 export async function POST(
@@ -16,6 +17,7 @@ export async function POST(
       await readInput(request, z.object({}).strict());
       await endSession();
     } else if (action === "demo") {
+      if (appConfig().mode === "cloud") throw new AppError(404, "Operación no disponible.");
       const { variant } = await readInput(
         request,
         z

@@ -2,6 +2,7 @@ import "server-only";
 import { firebase } from "./firebase";
 import { hotelForUser } from "./hotels";
 import { AppError, type Hotel } from "./contracts";
+import { applyGuestAnswerEdits, guestAnswersAsFaqs, type GuestAnswer } from "./guest-questions";
 import { applyItemEdits, type ItemEdit } from "./information-items";
 import {
   emptyInformation,
@@ -50,6 +51,7 @@ export async function saveInformation(
   revision: number,
   values: HotelInformation,
   items?: ItemEdit[],
+  guestAnswerEdits?: GuestAnswer[],
 ) {
   const hotel = await hotelForUser(uid, hotelId);
   return firebase().db.runTransaction(async (tx) => {
@@ -74,10 +76,21 @@ export async function saveInformation(
         );
       }
     }
+    if (guestAnswerEdits?.length) {
+      try {
+        next.guestAnswers = applyGuestAnswerEdits(
+          current.guestAnswers ?? [], guestAnswerEdits, next.items ?? [], current.items ?? [],
+        );
+      } catch {
+        throw new AppError(400, "Revisa las respuestas de huéspedes antes de guardar la ficha.");
+      }
+    }
     for (const id of fieldIds) {
       if (values[id] !== current.values[id]) {
         if (!next.manualFields.includes(id)) next.manualFields.push(id);
-        delete next.sources[id];
+        const chosen = current.conflicts[id]?.find((candidate) => candidate.value === values[id]);
+        if (chosen) next.sources[id] = chosen.sources;
+        else delete next.sources[id];
         delete next.conflicts[id];
       }
     }
@@ -110,6 +123,10 @@ export async function publishInformation(
         400,
         "Resuelve los datos contradictorios antes de publicar.",
       );
+    const included = (current.items ?? []).filter((item) => item.enabled);
+    const versions = included.map((item) => item.alternativeTo ?? item.id);
+    if (new Set(versions).size !== versions.length)
+      throw new AppError(400, "Elige una sola versión de cada servicio o pregunta antes de publicar.");
     if (!current.values.name.trim() || !current.values.receptionEmail)
       throw new AppError(
         400,
@@ -124,7 +141,10 @@ export async function publishInformation(
         hotelId,
         version: current.revision + 1,
         values: current.values,
-        items: (current.items ?? []).filter((item) => item.enabled),
+        items: [
+          ...included,
+          ...guestAnswersAsFaqs(current.items ?? [], current.guestAnswers ?? []),
+        ],
         sources: current.sources,
         approvedBy: uid,
         approvedAt: now,

@@ -3,6 +3,7 @@ import { firebase } from "./firebase";
 import { hotelForUser, membershipIncludesHotel } from "./hotels";
 import { AppError } from "./contracts";
 import { coverImageUrl, discoverHotelCover } from "./importer/cover";
+import { appConfig } from "./app-config";
 
 export type HotelCover = { imageUrl: string | null };
 type CoverRecord = HotelCover & {
@@ -30,6 +31,7 @@ export async function readHotelCover(
     (cached.manual || cached.expiresAt > Date.now())
   )
     return { imageUrl: cached.imageUrl };
+  if (appConfig().mode === "cloud") return { imageUrl: null };
   const key = `${hotelId}:${hotel.website}`;
   const existing = pending.get(key);
   if (existing) return existing;

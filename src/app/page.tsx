@@ -2,32 +2,34 @@ import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth";
 import { AuthForm } from "@/components/auth-form";
 import { Brand, Icon } from "@/components/icons";
+import { appConfig } from "@/lib/app-config";
 export const dynamic = "force-dynamic";
 export default async function Home() {
   if (await currentUser()) redirect("/dashboard");
+  const local = appConfig().mode === "emulator";
   return (
     <main className="auth-layout">
       <section className="auth-story">
         <Brand />
         <div className="story-body">
-          <span className="pill light">EL ASISTENTE DE TU HOTEL</span>
+          <span className="pill light">EL CONCIERGE DE TU HOTEL</span>
           <h2>
-            Más tiempo para
+            Más tiempo para{" "}
             <br />
             recibir.
             <br />
             <em>Menos para repetir.</em>
           </h2>
           <p>
-            La información que tus huéspedes necesitan, con la atención que tu
-            hotel merece.
+            Ayuda a tus huéspedes a resolver dudas sobre el desayuno, los
+            horarios y los servicios del hotel durante su estancia.
           </p>
           <div className="story-chat">
             <div className="story-chat-head">
               <span className="deni-avatar">d</span>
               <span>
                 <strong>Deni</strong>
-                <small>Asistente de tu hotel</small>
+                <small>Concierge del hotel</small>
               </span>
             </div>
             <div className="bubble guest">¿Hasta qué hora puedo desayunar?</div>
@@ -46,8 +48,8 @@ export default async function Home() {
         </div>
       </section>
       <section className="auth-content">
-        <div className="local-badge">Entorno de prueba local</div>
-        <AuthForm />
+        <div className="local-badge">{local ? "Entorno de prueba local" : "Entorno de pruebas"}</div>
+        <AuthForm local={local} />
         <footer>HeyDeni · Hecho para la hospitalidad.</footer>
       </section>
     </main>

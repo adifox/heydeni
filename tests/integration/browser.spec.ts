@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { randomBytes, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { pdfDocument } from "../fixtures/hotel-documents";
 
 test("página para huéspedes y QR estables, con datos aprobados y acceso revocable", async ({
   page,
@@ -147,14 +148,82 @@ async function importFixture(jobId: string, origin: string, scenario: string) {
         ...process.env,
         HEYDENI_TEST: "1",
         FIREBASE_PROJECT_ID: "demo-heydeni",
-        FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
-        FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
+        FIREBASE_AUTH_EMULATOR_HOST: process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099",
+        FIRESTORE_EMULATOR_HOST: process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080",
         APP_ORIGIN: origin,
       },
       timeout: 15000,
     },
   );
 }
+
+test("completa una pregunta de huésped tras importar y Deni la usa al publicar", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Entrar con un hotel de ejemplo" }).click();
+  await page.locator(".hotel-switcher > summary").click();
+  await page.getByRole("link", { name: "Añadir hotel", exact: true }).click();
+  await page.getByLabel("Web del hotel").fill("https://hotel.example.com/terra/");
+  const queued = page.waitForResponse((response) =>
+    response.url().endsWith("/imports") && response.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Conectar e importar" }).click();
+  const response = await queued;
+  expect(response.status()).toBe(202);
+  const { job } = await response.json();
+  await importFixture(job.id, baseURL!, "guest-questions");
+
+  const tab = page.getByRole("button", { name: /Preguntas por completar/ });
+  await tab.click();
+  const question = "¿Qué horario tiene «Restaurante Terra»?";
+  const reply = "De 18:00 a 22:00.";
+  const restaurantGroup = page.locator(".guest-questions details").filter({ hasText: "Restaurante Terra" });
+  const restaurantSummary = restaurantGroup.locator("summary");
+  if ((await restaurantGroup.getAttribute("open")) === null) await restaurantSummary.click();
+  await page.getByLabel(question, { exact: true }).fill(reply);
+  await expect(page.locator(".guest-questions summary").filter({ hasText: "Gimnasio exterior" })).toBeVisible();
+  const pool = page.locator(".guest-questions details").filter({ has: page.locator("summary", { hasText: "Pools" }) });
+  await expect(pool).toContainText("¿Cuál es el horario de las piscinas?");
+  await expect(pool).not.toContainText("¿Hay alguna piscina climatizada?");
+  await expect(page.locator(".guest-questions summary").filter({ hasText: /24-Hour reception|Wi-Fi common area/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Guardar borrador" }).click();
+  await expect(page.getByText(/Borrador guardado/)).toBeVisible();
+  expect((await (await page.request.get(`/api/hotels/${job.hotelId}/knowledge`)).json()).knowledge.published).toBeNull();
+
+  await page.getByRole("checkbox", { name: /He revisado la ficha/ }).check();
+  await page.getByRole("button", { name: "Publicar información" }).click();
+  await expect(page.getByText("Información revisada y publicada para Deni.")).toBeVisible();
+  await page.getByLabel("Pregunta para Deni").fill(question);
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  await expect(page.getByLabel("Conversación de prueba")).toContainText(reply);
+});
+
+test("importa un documento PDF y Deni usa el dato tras publicarlo", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Entrar con un hotel de ejemplo" }).click();
+  await page.getByText("Importar documento", { exact: true }).click();
+  const question = "¿A qué hora abre la terraza?";
+  const answer = "La terraza abre de 17:00 a 21:00.";
+  await page.getByLabel("Documento del hotel").setInputFiles({
+    name: "guia-del-hotel.pdf",
+    mimeType: "application/pdf",
+    buffer: pdfDocument([question, answer]),
+  });
+  await page.getByRole("button", { name: "Añadir al borrador" }).click();
+  await expect(page.getByText(/Documento importado/)).toBeVisible();
+  await page.getByRole("button", { name: "Preguntas frecuentes", exact: true }).click();
+  const item = page.locator(".knowledge-item").filter({ hasText: question });
+  await expect(item).toContainText(answer);
+  await item.getByText("Ver fuentes (1)").click();
+  await expect(item.getByText("guia-del-hotel.pdf · Página 1")).toBeVisible();
+  await page.getByRole("checkbox", { name: /He revisado la ficha/ }).check();
+  await page.getByRole("button", { name: "Publicar información" }).click();
+  await expect(page.getByText("Información revisada y publicada para Deni.")).toBeVisible();
+  await page.getByLabel("Pregunta para Deni").fill(question);
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  await expect(page.getByLabel("Conversación de prueba")).toContainText(answer);
+});
 
 test("gestiona tres hoteles desde el selector y conserva la ficha, el chat y el QR de cada uno", async ({
   page,
@@ -394,7 +463,7 @@ test("registro, hotel, aprobación, prueba de Deni y cierre de sesión", async (
     page.getByText("Empieza por la web de tu hotel", { exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.locator("#contenido > .section-heading").getByRole("status"),
+    page.getByRole("group", { name: "Fuentes de información" }).getByRole("status"),
   ).toContainText("páginas consultadas");
   await expect(
     page

@@ -32,7 +32,16 @@ await processOneImport(async (url) => {
       body: Buffer.from(
         robots
           ? "User-agent: *\nAllow: /"
-          : scenario === "inventory"
+          : scenario === "guest-questions"
+            ? '<h1>Hotel de prueba</h1><a href="mailto:recepcion@horizonte.example.test">Recepción</a>' +
+              [
+                ["Restaurante Terra", "Restaurante con vistas al jardín."],
+                ["Gimnasio exterior", "Gimnasio al aire libre para adultos."],
+                ["Pools", "We have a heated pool in winter."],
+                ["24-Hour reception", "Available day and night."],
+                ["Wi-Fi common area", "Free connection in the rooms and common areas."],
+              ].map(([title, detail]) => `<article class="service-item"><h3 class="service-title">${title}</h3><p>${detail}</p></article>`).join("")
+            : scenario === "inventory"
             ? '<h1>Hotel de prueba</h1><article class="service-item"><h3 class="service-title">Laundry</h3><p>Self-service laundry with an extra charge.</p></article><article class="service-item"><h3 class="service-title">Bicycle rental</h3><p>Bicycles are available at reception.</p></article><p>Access to NOVA FITNESS CLUB at the adjoining Hotel B is complimentary for Adults Only guests and has a reduced rate for family-area guests.</p>' +
               Array.from(
                 { length: 5 },

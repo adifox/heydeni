@@ -3,8 +3,10 @@ const mocks = vi.hoisted(() => ({
   documents: new Map<string, Record<string, unknown>>(),
   discover: vi.fn(),
   hotel: vi.fn(),
+  appConfig: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("../../src/lib/app-config", () => ({ appConfig: mocks.appConfig }));
 vi.mock("../../src/lib/hotels", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/hotels")>()),
   hotelForUser: mocks.hotel,
@@ -47,6 +49,7 @@ beforeEach(() => {
   mocks.documents.clear();
   mocks.discover.mockReset();
   mocks.hotel.mockReset();
+  mocks.appConfig.mockReturnValue({ mode: "emulator" });
   mocks.hotel.mockImplementation(async (uid, id) => {
     if (uid !== "owner-a" || id !== "hotel-a") throw new Error("FORBIDDEN");
     return { id, name: "Hotel A", website, ownerId: uid };
@@ -81,6 +84,15 @@ describe("foto aislada por hotel", () => {
     );
     await saveHotelCover("owner-a", "hotel-a", null);
     expect((await readHotelCover("owner-a", "hotel-a")).imageUrl).toBeNull();
+    expect(mocks.discover).not.toHaveBeenCalled();
+  });
+  it("en cloud permite una foto manual y omite el descubrimiento de la web", async () => {
+    mocks.appConfig.mockReturnValue({ mode: "cloud" });
+    expect(await readHotelCover("owner-a", "hotel-a")).toEqual({ imageUrl: null });
+    await saveHotelCover("owner-a", "hotel-a", "https://cdn.example.com/manual.jpg");
+    expect(await readHotelCover("owner-a", "hotel-a")).toEqual({
+      imageUrl: "https://cdn.example.com/manual.jpg",
+    });
     expect(mocks.discover).not.toHaveBeenCalled();
   });
   it("rechaza URL internas sin sobrescribir la foto guardada", async () => {

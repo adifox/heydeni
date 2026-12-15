@@ -1,8 +1,9 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { emptyInformation } from "../../src/lib/information";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { wordDocument } from "../fixtures/hotel-documents";
 
 const origin = process.env.HEYDENI_TEST_BASE_URL ?? "http://127.0.0.1:3100";
 const hotelData = (name: string) => ({
@@ -62,6 +63,30 @@ test("rechaza lecturas sin sesión y redirige el dashboard privado", async ({
   const response = await request.get("/dashboard", { maxRedirects: 0 });
   expect(response.status()).toBe(307);
   expect(response.headers().location).toBe("/");
+});
+test("importa un documento Word solo en su hotel y permite reintentar sin duplicados", async () => {
+  const created = await a.post("/api/hotels", { data: hotelData("hotel-documentos") });
+  expect(created.status()).toBe(201);
+  const hotelId = (await created.json()).hotel.id;
+  const path = `/api/hotels/${hotelId}/documents`;
+  const file = {
+    name: "bienvenida.docx",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    buffer: wordDocument("<w:p><w:r><w:t>Desayuno de 07:30 a 10:00.</w:t></w:r></w:p>"),
+  };
+  expect((await b.post(path, { multipart: { revision: "0", file } })).status()).toBe(404);
+  expect((await a.post(path, { headers: { Origin: "https://otro.example.test" }, multipart: { revision: "0", file } })).status()).toBe(403);
+  const imported = await a.post(path, { multipart: { revision: "0", file } });
+  expect(imported.status()).toBe(200);
+  const { knowledge } = await imported.json();
+  expect(knowledge.values.breakfastStart).toBe("07:30");
+  expect(knowledge.sources.breakfastStart[0].document.name).toBe("bienvenida.docx");
+  expect(knowledge.published).toBeNull();
+  const different = { ...file, buffer: wordDocument("<w:p><w:r><w:t>Desayuno de 08:00 a 10:00.</w:t></w:r></w:p>") };
+  expect((await a.post(path, { multipart: { revision: "0", file: different } })).status()).toBe(409);
+  const retry = await a.post(path, { multipart: { revision: "0", file } });
+  expect(retry.status()).toBe(200);
+  expect((await retry.json()).knowledge.revision).toBe(1);
 });
 test("el tenant se comprueba en lecturas, escrituras y ejecución de Deni", async () => {
   for (const [client, forbidden] of [
@@ -220,6 +245,80 @@ test("borrador, publicación explícita, revisiones y datos de otro hotel", asyn
     ).answer.kind,
   ).toBe("fallback");
 });
+test("WhatsApp verifica la firma, aísla hoteles y descarta reintentos", async ({ request }) => {
+  test.skip(
+    process.env.TWILIO_AUTH_TOKEN !== "test-twilio-token",
+    "Usa npm run test:integration con un entorno aislado y credenciales ficticias.",
+  );
+  const createPublishedHotel = async (name: string, checkOut: string) => {
+    const creation = await a.post("/api/hotels", { data: hotelData(name) });
+    expect(creation.status()).toBe(201);
+    const { hotel } = await creation.json();
+    const endpoint = `/api/hotels/${hotel.id}`;
+    const { knowledge } = await (await a.get(`${endpoint}/knowledge`)).json();
+    const saved = await a.put(`${endpoint}/knowledge`, {
+      data: { revision: knowledge.revision, values: { ...knowledge.values, checkOut } },
+    });
+    expect(saved.status()).toBe(200);
+    const published = await a.post(`${endpoint}/knowledge/publish`, {
+      data: { revision: (await saved.json()).knowledge.revision, confirmed: true },
+    });
+    expect(published.status()).toBe(200);
+    expect((await a.patch(`${endpoint}/guest-page`, { data: { enabled: true } })).status()).toBe(200);
+    const landing = await request.get(`/h/${hotel.id}`);
+    expect(await landing.text()).toContain(`https://wa.me/14155238886?text=`);
+    return hotel.id as string;
+  };
+
+  const first = await createPublishedHotel("hotel-whatsapp-uno", "11:00");
+  const second = await createPublishedHotel("hotel-whatsapp-dos", "12:30");
+  const opening = (hotelId: string) => `Hola, Deni. Quiero consultar información de mi hotel. Ref: ${hotelId}`;
+  const ask = (
+    body: string,
+    options: { sid?: string; from?: string; signed?: boolean; quote?: boolean } = {},
+  ) => {
+    const form = {
+      AccountSid: process.env.TWILIO_ACCOUNT_SID!,
+      Body: body,
+      From: options.from ?? `whatsapp:${process.env.TWILIO_WHATSAPP_TEST_PHONE}`,
+      MessageSid: options.sid ?? `SM${randomBytes(16).toString("hex")}`,
+      NumMedia: "0",
+      To: "whatsapp:+14155238886",
+      ...(options.quote ? { OriginalRepliedMessageSid: `SM${"f".repeat(32)}` } : {}),
+    };
+    const signaturePayload = Object.entries(form).sort(([a], [b]) => a < b ? -1 : 1)
+      .map(([key, value]) => key + value).join("");
+    const signature = createHmac("sha1", process.env.TWILIO_AUTH_TOKEN!)
+      .update(process.env.TWILIO_WHATSAPP_WEBHOOK_URL! + signaturePayload).digest("base64");
+    return request.post("/api/whatsapp/twilio", {
+      form,
+      headers: { "X-Twilio-Signature": options.signed === false ? "incorrecta" : signature },
+    });
+  };
+  expect((await ask(opening(first), { signed: false })).status()).toBe(403);
+  expect(await (await ask(opening(first), { from: "whatsapp:+12025550124" })).text()).not.toContain("<Message>");
+  expect(await (await ask("salida")).text()).toContain("Abre la página de tu hotel");
+  expect(await (await ask(opening(first))).text()).toContain("concierge de hotel-whatsapp-uno");
+
+  const sid = `SM${randomBytes(16).toString("hex")}`;
+  const duplicateDelivery = await Promise.all([ask("salida", { sid }), ask("salida", { sid })]);
+  expect(duplicateDelivery.map((res) => res.status())).toEqual([200, 200]);
+  const replies = await Promise.all(duplicateDelivery.map((res) => res.text()));
+  expect(replies.filter((reply) => reply.includes("11:00"))).toHaveLength(1);
+  expect(replies.filter((reply) => !reply.includes("<Message>"))).toHaveLength(1);
+
+  expect(await (await ask(opening(second))).text()).toContain("cambiar a hotel-whatsapp-dos");
+  expect(await (await ask("salida")).text()).toContain("Responde CAMBIAR");
+  expect(await (await ask("CAMBIAR")).text()).toContain("concierge de hotel-whatsapp-dos");
+  expect(await (await ask("salida", { quote: true })).text()).toContain("mensaje nuevo");
+  expect(await (await ask("salida")).text()).toContain("12:30");
+  const handoff = await (await ask("¿Hay piscina?")).text();
+  expect(handoff).toContain("Puedes acercarte a recepción");
+  expect(handoff).not.toContain("@example.test");
+  expect((await a.patch(`/api/hotels/${second}/guest-page`, { data: { enabled: false } })).status()).toBe(200);
+  expect(await (await ask("salida")).text()).toContain("Abre la página de tu hotel");
+});
+
 test("rechaza CSRF, JSON inválido, campos extra y cuerpos grandes", async () => {
   const url = `/api/hotels/${hotelA}/chat`;
   expect(

@@ -10,7 +10,12 @@ import { HotelHeader } from "./hotel-header";
 import { GuestPagePanel } from "./guest-page-panel";
 import { HotelSwitcher, hotelLabel, type HotelOption } from "./hotel-switcher";
 
-type Message = { role: "guest" | "deni"; text: string; kind?: Answer["kind"] };
+type Message = {
+  role: "guest" | "deni";
+  text: string;
+  kind?: Answer["kind"];
+  sources?: Answer["sources"];
+};
 
 export function Dashboard({
   email,
@@ -18,12 +23,16 @@ export function Dashboard({
   hotel: initialHotel,
   initialKnowledge,
   initialImport,
+  chatAIEnabled,
+  webImportEnabled,
 }: {
   email: string;
   hotels: HotelOption[];
   hotel: Hotel | null;
   initialKnowledge: Knowledge | null;
   initialImport: ImportSummary | null;
+  chatAIEnabled: boolean;
+  webImportEnabled: boolean;
 }) {
   const router = useRouter();
   const [hotel, setHotel] = useState(initialHotel);
@@ -50,6 +59,7 @@ export function Dashboard({
   const hotelName =
     knowledge?.values.name ||
     (hotel ? hotelLabel(hotel) : hotels.length ? "Añadir hotel" : "Tu hotel");
+  const chatHotelName = knowledge?.published?.values.name ?? hotelName;
   const updateKnowledge = useCallback((updated: Knowledge) => {
     setKnowledge(updated);
     setMessages([]);
@@ -97,6 +107,10 @@ export function Dashboard({
         data,
       );
       created = result.hotel;
+      if (!webImportEnabled) {
+        setNotice("Hotel creado. Completa la ficha con tus datos o importa un documento.");
+        return;
+      }
       const imported = await requestJson<{ job: ImportSummary }>(
         `/api/hotels/${created.id}/imports`,
         "POST",
@@ -136,11 +150,11 @@ export function Dashboard({
       const result = await requestJson<{ answer: Answer }>(
         `/api/hotels/${hotel.id}/chat`,
         "POST",
-        { question: text, locale: "es" },
+        { question: text, locale: chatAIEnabled ? "auto" : "es" },
       );
       setMessages((previous) => [
         ...previous,
-        { role: "deni", text: result.answer.text, kind: result.answer.kind },
+        { role: "deni", ...result.answer },
       ]);
     } catch (error) {
       setMessages((previous) => [
@@ -232,7 +246,7 @@ export function Dashboard({
       </aside>
       <div className="main-area">
         <header className="topbar">
-          <span>Tu asistente, a tu manera</span>
+          <span>El concierge de tu hotel</span>
           <span className="local-badge">Prueba local</span>
         </header>
         <main className="dashboard-main">
@@ -271,8 +285,9 @@ export function Dashboard({
                     Una buena respuesta empieza con información de confianza.
                   </strong>
                   <p>
-                    Importa su web, completa los campos y revisa lo que Deni
-                    puede compartir.
+                    {webImportEnabled
+                      ? "Importa su web, completa los campos y revisa lo que Deni puede compartir."
+                      : "Completa la ficha o importa un documento y revisa lo que Deni puede compartir."}
                   </p>
                 </div>
                 <span className="pill">{publishedCount} datos publicados</span>
@@ -299,7 +314,7 @@ export function Dashboard({
                     </span>
                     <div>
                       <h2>Información del hotel</h2>
-                      <p>Conecta su web para empezar.</p>
+                      <p>{webImportEnabled ? "Conecta su web para empezar." : "Añade la web de tu hotel para crear la ficha."}</p>
                     </div>
                   </div>
                   <form onSubmit={saveHotel} className="stack">
@@ -313,9 +328,9 @@ export function Dashboard({
                         placeholder="https://tuhotel.com"
                       />
                       <span className="field-help">
-                        Buscaremos el nombre, el contacto y la información del
-                        hotel. Podrás corregir los datos y completar lo que
-                        falte antes de publicarlos.
+                        {webImportEnabled
+                          ? "Buscaremos el nombre, el contacto y la información del hotel. Podrás corregir los datos y completar lo que falte antes de publicarlos."
+                          : "Después podrás completar los datos del hotel o importarlos desde un documento."}
                       </span>
                     </label>
                     <div className="form-footer">
@@ -323,7 +338,7 @@ export function Dashboard({
                         Solo tu cuenta puede editar este hotel.
                       </span>
                       <button className="button primary" disabled={busy}>
-                        {busy ? "Conectando…" : "Conectar e importar"}
+                        {busy ? "Guardando…" : webImportEnabled ? "Conectar e importar" : "Crear ficha"}
                       </button>
                     </div>
                   </form>
@@ -344,26 +359,8 @@ export function Dashboard({
                         <p>
                           {completedImport
                             ? "Revisa los datos encontrados y completa lo que falte."
-                            : "Datos sencillos, encontrados en su web o completados por ti."}
+                            : "Completa los datos que Deni puede compartir con tus huéspedes."}
                         </p>
-                        {completedImport && (
-                          <p className="hotel-import-summary" role="status">
-                            {completedImport.pagesRead}{" "}
-                            {completedImport.pagesRead === 1
-                              ? "página consultada"
-                              : "páginas consultadas"}
-                            {completedImport.coverage && (
-                              <>
-                                {" · "}
-                                {completedImport.coverage.itemsFound} elementos
-                                recuperados
-                                {" · "}
-                                {completedImport.coverage.faqFound} preguntas
-                                frecuentes
-                              </>
-                            )}
-                          </p>
-                        )}
                       </div>
                     </div>
                   )}
@@ -372,6 +369,7 @@ export function Dashboard({
                     hotel={hotel}
                     initial={knowledge}
                     initialImport={importJob}
+                    webImportEnabled={webImportEnabled}
                     onImportChange={setImportJob}
                     onWebsiteChange={async (website) => {
                       await requestJson(`/api/hotels/${hotel.id}`, "PATCH", {
@@ -399,11 +397,13 @@ export function Dashboard({
                     <span className="deni-avatar">d</span>
                     <div>
                       <h2>Una conversación con Deni</h2>
-                      <p>{hotelName}</p>
+                      <p>{chatHotelName}</p>
                     </div>
                   </div>
                   <div className="chat-disclaimer">
-                    Simulación · Sin IA ni conexión a WhatsApp
+                    {chatAIEnabled
+                      ? "Chat de prueba con IA"
+                      : "Simulación · IA del chat desactivada"}
                   </div>
                   <div
                     className="chat-messages"
@@ -412,7 +412,7 @@ export function Dashboard({
                   >
                     <div className="bubble deni">
                       {hotel
-                        ? `¡Hola! Soy Deni, el asistente de ${hotelName}. Prueba a preguntarme por el desayuno.`
+                        ? `¡Hola! Soy Deni, tu concierge en ${chatHotelName}. Prueba a preguntarme por el desayuno o la hora de salida.`
                         : "Aquí podrás probar las respuestas cuando hayas creado tu hotel."}
                     </div>
                     {messages.map((message, index) => (
@@ -424,6 +424,17 @@ export function Dashboard({
                               ? "Información aprobada"
                               : "Contacto con recepción"}
                           </span>
+                        )}
+                        {!!message.sources?.length && (
+                          <details className="chat-evidence">
+                            <summary>Ver información utilizada</summary>
+                            {message.sources.map((source, index) => (
+                              <div key={index}>
+                                <strong>{source.label}</strong>
+                                <p>{source.excerpt}</p>
+                              </div>
+                            ))}
+                          </details>
                         )}
                       </div>
                     ))}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { guestAnswerEditsSchema, type GuestAnswer } from "./guest-questions";
 import {
   itemEditsSchema,
   mergeKnowledgeItems,
@@ -98,13 +99,19 @@ export const saveInformationSchema = z
     revision: z.number().int().min(0),
     values: informationSchema,
     items: itemEditsSchema.optional(),
+    guestAnswerEdits: guestAnswerEditsSchema.optional(),
   })
   .strict();
 export const publishInformationSchema = z
   .object({ revision: z.number().int().min(0), confirmed: z.literal(true) })
   .strict();
 
-export type Evidence = { url: string; excerpt: string; fetchedAt: string };
+export type Evidence = {
+  url: string;
+  excerpt: string;
+  fetchedAt: string;
+  document?: { name: string; page?: number };
+};
 export type Candidate = { value: string; sources: Evidence[] };
 export type Proposals = Partial<Record<FieldId, Candidate[]>>;
 export type FieldSources = Partial<Record<FieldId, Evidence[]>>;
@@ -127,6 +134,7 @@ export type PublishedInformation = {
 export type Knowledge = {
   guestPageEnabled?: boolean;
   items?: KnowledgeItem[];
+  guestAnswers?: GuestAnswer[];
   hotelId: string;
   revision: number;
   values: HotelInformation;
@@ -212,9 +220,22 @@ export function mergeImport(
   const next: Knowledge = structuredClone(knowledge);
   if (items) next.items = mergeKnowledgeItems(next.items ?? [], items);
   for (const id of fieldIds) {
-    const candidates = proposals[id];
+    let candidates = proposals[id];
     // La importación nunca pisa los datos aportados por el hotel.
     if (!candidates?.length || next.manualFields.includes(id)) continue;
+    const sources = next.sources[id] ?? [];
+    const addingDocument = candidates.some(({ sources }) => sources.some((source) => source.document));
+    const previous = next.conflicts[id] ?? (next.values[id] ? [{ value: next.values[id], sources }] : []);
+    const kept = addingDocument ? previous : previous.filter(({ sources }) => sources.some((source) => source.document));
+    if (kept.length) {
+      const byValue = new Map<string, Candidate>();
+      for (const candidate of [...candidates, ...kept]) {
+        const key = candidate.value.trim().toLowerCase();
+        const same = byValue.get(key);
+        byValue.set(key, same ? { ...same, sources: limitSources([...same.sources, ...candidate.sources]) } : candidate);
+      }
+      candidates = [...byValue.values()].slice(0, 5);
+    }
     if (candidates.length > 1) {
       next.values[id] = "";
       next.conflicts[id] = candidates;

@@ -3,12 +3,13 @@ import { AppError } from "./contracts";
 import { firebase } from "./firebase";
 import { hotelForUser } from "./hotels";
 import { knowledgeRef } from "./knowledge";
-import { localConfig } from "./local-config";
+import { appConfig } from "./app-config";
 import type { Knowledge } from "./information";
+import { hotelReference, twilioSandboxConfig, twilioSandboxNumber } from "./twilio-sandbox";
 
 // El identificador aleatorio del hotel ya es estable. Solo identifica la página pública.
 export function guestPageUrl(hotelId: string) {
-  return new URL(`/h/${hotelId}`, localConfig().origin).href;
+  return new URL(`/h/${hotelId}`, appConfig().origin).href;
 }
 
 function approvedSnapshot(hotelId: string, knowledge: Knowledge | undefined) {
@@ -23,12 +24,15 @@ function approvedSnapshot(hotelId: string, knowledge: Knowledge | undefined) {
   return snapshot;
 }
 
+export function publishedGuestInformation(hotelId: string, knowledge: Knowledge | undefined) {
+  return knowledge?.guestPageEnabled === true ? approvedSnapshot(hotelId, knowledge) : null;
+}
+
 export async function readGuestPage(hotelId: string) {
   if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(hotelId)) return null;
   const knowledge = (await knowledgeRef(hotelId).get()).data() as
     Knowledge | undefined;
-  if (knowledge?.guestPageEnabled !== true) return null;
-  const snapshot = approvedSnapshot(hotelId, knowledge);
+  const snapshot = publishedGuestInformation(hotelId, knowledge);
   if (!snapshot) return null;
 
   const { name, address, checkIn, checkOut, receptionEmail } = snapshot.values;
@@ -53,12 +57,11 @@ export async function setGuestPageVisibility(
 }
 
 export function guestWhatsAppLink(hotelId: string) {
-  const number = process.env.WHATSAPP_CONTACT_NUMBER?.trim();
+  const number = twilioSandboxConfig()
+    ? twilioSandboxNumber
+    : process.env.WHATSAPP_CONTACT_NUMBER?.trim();
   if (!number || !/^[1-9]\d{6,14}$/.test(number)) return null;
   const link = new URL(`https://wa.me/${number}`);
-  link.searchParams.set(
-    "text",
-    `Hola, Deni. Quiero consultar información de mi hotel. Ref: ${hotelId}`,
-  );
+  link.searchParams.set("text", hotelReference(hotelId));
   return link.href;
 }

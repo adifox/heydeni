@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { firebase } from "./firebase";
-import { localConfig } from "./local-config";
+import { appConfig, firebaseAuthEndpoint } from "./app-config";
 import { AppError } from "./contracts";
 
 const SESSION = "heydeni_session";
@@ -11,9 +11,10 @@ export async function authRequest(
   method: "signUp" | "signInWithPassword" | "sendOobCode",
   body: object,
 ) {
-  const { authHost } = localConfig();
+  const config = appConfig();
+  if (config.mode === "cloud") firebase();
   const response = await fetch(
-    `http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:${method}?key=local-demo-key`,
+    firebaseAuthEndpoint(config, method),
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -39,7 +40,7 @@ export async function startSession(idToken: string) {
   (await cookies()).set(SESSION, token, {
     httpOnly: true,
     sameSite: "strict",
-    secure: false,
+    secure: appConfig().mode === "cloud",
     path: "/",
     maxAge: expiresIn / 1000,
   });

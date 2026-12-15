@@ -10,11 +10,13 @@ export function Icon({
     | "logout"
     | "spark"
     | "link"
+    | "document"
     | "camera"
     | "shield";
   size?: number;
 }) {
   const paths = {
+    document: <path d="M6 3h8l4 4v14H6ZM14 3v5h4M9 12h6m-6 4h6" />,
     camera: (
       <>
         <path d="M3 7h4l2-3h6l2 3h4v13H3Z" />

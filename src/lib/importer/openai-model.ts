@@ -1,4 +1,7 @@
-import { z } from "zod";
+import {
+  requestStructuredResponse,
+  type OpenAIConfig,
+} from "../openai-responses";
 import { localConfig } from "../local-config";
 import {
   agentOutputSchema,
@@ -8,12 +11,7 @@ import {
   type ExtractModel,
 } from "./agent";
 
-export type AIConfig = {
-  apiKey: string;
-  model: string;
-  dailyLimit: number | null;
-  reasoningEffort?: "none" | "low" | "medium" | "high";
-};
+export type AIConfig = OpenAIConfig & { dailyLimit: number | null };
 export function aiConfig(
   env: Record<string, string | undefined> = process.env,
 ): AIConfig | null {
@@ -55,87 +53,21 @@ export function aiConfig(
   };
 }
 
-// Cliente mínimo con destino fijo: sin herramientas, sin reintentos automáticos y sin persistencia de respuesta solicitada.
 export function openAIModel(
   config: AIConfig,
   send: typeof fetch = fetch,
 ): ExtractModel {
-  return async (input) => {
-    const response = await send("https://api.openai.com/v1/responses", {
-      method: "POST",
-      redirect: "error",
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        "Content-Type": "application/json",
-      },
-      signal: AbortSignal.timeout(45000),
-      body: JSON.stringify({
-        model: config.model,
-        store: false,
-        max_output_tokens: MAX_OUTPUT_TOKENS,
-        ...(config.reasoningEffort
-          ? { reasoning: { effort: config.reasoningEffort } }
-          : {}),
+  return (input) =>
+    requestStructuredResponse(
+      config,
+      {
         instructions: EXTRACTION_INSTRUCTIONS,
-        input: [{ role: "user", content: extractionInput(input) }],
-        text: {
-          format: {
-            type: "json_schema",
-            name: "hotel_extraction",
-            strict: true,
-            schema: z.toJSONSchema(agentOutputSchema),
-          },
-        },
-      }),
-    });
-    if (!response.ok)
-      throw new Error("El proveedor de IA no ha completado la extracción.");
-    // Incluso una respuesta inesperada del proveedor queda limitada antes de leerla en memoria.
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("Respuesta de IA vacía.");
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    while (true) {
-      const part = await reader.read();
-      if (part.done) break;
-      size += part.value.length;
-      if (size > 512000) {
-        await reader.cancel();
-        throw new Error("Respuesta de IA demasiado grande.");
-      }
-      chunks.push(part.value);
-    }
-    const payload = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
-      status?: string;
-      output?: {
-        type?: string;
-        content?: { type?: string; text?: string }[];
-      }[];
-      usage?: { input_tokens?: number; output_tokens?: number };
-    };
-    if (payload.status !== "completed")
-      throw new Error("La extracción IA no se ha completado.");
-    const messages =
-      payload.output?.filter((item) => item.type === "message") ?? [];
-    if (
-      messages.some((item) =>
-        item.content?.some((content) => content.type === "refusal"),
-      )
-    )
-      throw new Error("El proveedor no ha generado la ficha.");
-    const texts = messages
-      .flatMap((item) => item.content ?? [])
-      .filter((content) => content.type === "output_text");
-    if (texts.length !== 1 || !texts[0].text)
-      throw new Error("La extracción IA no contiene una ficha válida.");
-    const tokens = (value: unknown) =>
-      typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-        ? value
-        : null;
-    return {
-      data: JSON.parse(texts[0].text),
-      inputTokens: tokens(payload.usage?.input_tokens),
-      outputTokens: tokens(payload.usage?.output_tokens),
-    };
-  };
+        input: extractionInput(input),
+        name: "hotel_extraction",
+        schema: agentOutputSchema,
+        timeoutMs: 45000,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+      },
+      send,
+    );
 }

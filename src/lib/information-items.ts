@@ -11,6 +11,7 @@ export type KnowledgeItem = {
   sources: Evidence[];
   enabled: boolean;
   manual: boolean;
+  alternativeTo?: string;
 };
 export const MAX_KNOWLEDGE_ITEMS = 100;
 export const MAX_ITEMS_BYTES = 200000;
@@ -67,8 +68,13 @@ export function mergeKnowledgeItems(
   incoming: KnowledgeItem[],
 ): KnowledgeItem[] {
   const merged = new Map(previous.map((item) => [item.id, item]));
-  for (const item of incoming)
-    if (!merged.get(item.id)?.manual) merged.set(item.id, item);
+  for (const item of incoming) {
+    const stored = merged.get(item.id);
+    if (stored?.manual) continue;
+    if (stored?.sources.some((source) => source.document) && !item.sources.some((source) => source.document))
+      continue;
+    merged.set(item.id, item);
+  }
   const result = [...merged.values()];
   if (
     result.length > MAX_KNOWLEDGE_ITEMS ||

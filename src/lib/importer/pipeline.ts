@@ -1,4 +1,5 @@
 import "server-only";
+import type { Transaction } from "firebase-admin/firestore";
 import { firebase } from "../firebase";
 import { crawlHotel, type ImportResult } from "./crawl";
 import { reconcileAgentProposals } from "./reconcile";
@@ -18,23 +19,10 @@ type JobContext = ExtractionContext & {
 };
 // Se reserva antes de llamar al proveedor. Un timeout o crash nunca devuelve la reserva.
 export async function reserveAICall(context: JobContext, limit: number | null) {
-  if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > 20))
-    throw new Error("Límite de IA no válido.");
   const { db } = firebase();
-  const day = new Date().toISOString().slice(0, 10);
-  const globalRef = db.collection("aiDailyUsage").doc(day);
-  const hotelRef = db
-    .collection("hotels")
-    .doc(context.hotelId)
-    .collection("aiDailyUsage")
-    .doc(day);
   const jobRef = db.collection("imports").doc(context.jobId);
   await db.runTransaction(async (tx) => {
-    const [global, hotel, job] = await Promise.all([
-      tx.get(globalRef),
-      tx.get(hotelRef),
-      tx.get(jobRef),
-    ]);
+    const job = await tx.get(jobRef);
     const execution = job.data();
     const leaseUntil = execution?.leaseUntil;
     if (
@@ -47,27 +35,30 @@ export async function reserveAICall(context: JobContext, limit: number | null) {
       execution?.aiReserved
     )
       throw new Error("Reserva IA no disponible.");
-    const total = Number(global.data()?.calls ?? 0);
-    const perHotel = Number(hotel.data()?.calls ?? 0);
-    if (
-      !Number.isSafeInteger(total) ||
-      total < 0 ||
-      !Number.isSafeInteger(perHotel) ||
-      perHotel < 0 ||
-      (limit !== null && (total >= limit || perHotel >= Math.min(3, limit)))
-    )
-      throw new Error("Límite de IA alcanzado.");
-    tx.set(globalRef, {
-      calls: total + 1,
-      updatedAt: new Date().toISOString(),
-    });
-    tx.set(hotelRef, {
-      hotelId: context.hotelId,
-      calls: perHotel + 1,
-      updatedAt: new Date().toISOString(),
-    });
+    const day = await spendExtractionCall(tx, context.hotelId, limit);
     tx.update(jobRef, { aiReserved: true, aiReservationDate: day });
   });
+}
+
+export async function spendExtractionCall(tx: Transaction, hotelId: string, limit: number | null) {
+  if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > 20))
+    throw new Error("Límite de IA no válido.");
+  const { db } = firebase();
+  const now = new Date().toISOString();
+  const day = now.slice(0, 10);
+  const globalRef = db.collection("aiDailyUsage").doc(day);
+  const hotelRef = db.collection("hotels").doc(hotelId).collection("aiDailyUsage").doc(day);
+  const [global, hotel] = await Promise.all([tx.get(globalRef), tx.get(hotelRef)]);
+  const total = Number(global.data()?.calls ?? 0);
+  const perHotel = Number(hotel.data()?.calls ?? 0);
+  if (
+    !Number.isSafeInteger(total) || total < 0 ||
+    !Number.isSafeInteger(perHotel) || perHotel < 0 ||
+    (limit !== null && (total >= limit || perHotel >= Math.min(3, limit)))
+  ) throw new Error("Límite de IA alcanzado.");
+  tx.set(globalRef, { calls: total + 1, updatedAt: now });
+  tx.set(hotelRef, { hotelId, calls: perHotel + 1, updatedAt: now });
+  return day;
 }
 
 export async function extractHotelWebsite(

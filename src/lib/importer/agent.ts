@@ -65,6 +65,7 @@ export type ExtractModel = (input: {
   context: ExtractionContext;
   pages: SourceDocument[];
   knownItems?: Pick<KnowledgeItem, "category" | "title">[];
+  knownQuestions?: string[];
 }) => Promise<AgentResponse>;
 const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -90,6 +91,7 @@ Devuelve facts con field, value, pageId y quote. quote debe ser una cita literal
 Para facts devuelve datos básicos y horarios explícitos; description es solo un resumen de presentación. No uses services ni facilities para comprimir inventarios.
 Para items conserva cada servicio, instalación, FAQ o condición como un elemento independiente con category, title, content, pageId y quote. Las FAQ mantienen la pregunta literal existente en title y la respuesta completa en content: no redactes preguntas nuevas. No agrupes servicios distintos ni omitas condiciones de acceso, suplementos o ubicaciones.
 knownItems enumera elementos ya recuperados del HTML: no los repitas; añade información útil que falte. Si una nueva condición completa un elemento existente, conserva el contexto completo en un item de tipo policy. No conviertas información complementaria en contradicción.
+En una importación de documentos, puedes además devolver una FAQ con una pregunta literal de knownQuestions si el documento aporta la respuesta explícita. Si el documento aporta una versión distinta de un servicio de knownItems, usa el mismo título y categoría para que el hotel pueda compararlas. Extrae solo información para huéspedes del hotel indicado.
 Utiliza solo los campos permitidos. Horarios simples: HH:mm; disponibilidad: yes/no. Ausencia de mención no significa no.
 Si hay excepciones por día, temporada o tipo de habitación, no reduzcas el dato a un horario general.
 Conserva las condiciones y ubicaciones externas de servicios compartidos. Si hay datos contradictorios, devuelve las alternativas para revisión.
@@ -106,7 +108,7 @@ export async function extractWithAgent(
   if (!context.hotelId || !context.website)
     throw new Error("Falta el contexto del hotel.");
   const website = publicUrl(context.website);
-  const pages = boundDocuments(
+  return extractFromSources(context,
     documents.filter((document) => {
       try {
         return samePropertyPath(
@@ -116,8 +118,17 @@ export async function extractWithAgent(
       } catch {
         return false;
       }
-    }),
-  );
+    }), model, knownItems);
+}
+
+export async function extractFromSources(
+  context: ExtractionContext,
+  documents: SourceDocument[],
+  model: ExtractModel,
+  knownItems: KnowledgeItem[] = [],
+  knownQuestions: string[] = [],
+) {
+  const pages = boundDocuments(documents);
   if (!pages.length)
     throw new Error("No hay texto suficiente para interpretar.");
   const authorizedContext = {
@@ -129,6 +140,7 @@ export async function extractWithAgent(
     context: authorizedContext,
     pages,
     knownItems: knownItems.map(({ category, title }) => ({ category, title })),
+    ...(knownQuestions.length ? { knownQuestions } : {}),
   });
   const output = agentOutputSchema.parse(response.data);
   const proposals: Proposals = {};
@@ -156,6 +168,7 @@ export async function extractWithAgent(
       url: page.url,
       excerpt: quote.slice(0, 260),
       fetchedAt: page.fetchedAt,
+      ...(page.document ? { document: page.document } : {}),
     };
     if (existing) {
       if (
@@ -173,7 +186,8 @@ export async function extractWithAgent(
       !page ||
       !normalize(page.text).includes(normalize(item.quote)) ||
       (item.category === "faq" &&
-        !normalize(page.text).includes(normalize(item.title))) ||
+        !normalize(page.text).includes(normalize(item.title)) &&
+        !(page.document && knownQuestions.includes(item.title))) ||
       isContentInstruction(`${item.title} ${item.content}`)
     ) {
       rejected++;
@@ -187,6 +201,7 @@ export async function extractWithAgent(
       page.fetchedAt,
     );
     entry.sources[0].excerpt = normalize(item.quote);
+    if (page.document) entry.sources[0].document = page.document;
     items.push(entry);
   }
   return {
@@ -202,11 +217,13 @@ export function extractionInput(input: {
   context: ExtractionContext;
   pages: SourceDocument[];
   knownItems?: Pick<KnowledgeItem, "category" | "title">[];
+  knownQuestions?: string[];
 }) {
   return JSON.stringify({
     knownItems: input.knownItems ?? [],
+    ...(input.knownQuestions?.length ? { knownQuestions: input.knownQuestions } : {}),
     context: input.context,
     allowedFields: fieldDefinitions,
-    pages: input.pages.map(({ id, url, text }) => ({ id, url, text })),
+    pages: input.pages.map(({ id, url, text, document }) => document ? { id, text, document } : { id, url, text }),
   });
 }
