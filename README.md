@@ -36,7 +36,45 @@ Solo se escucha en `127.0.0.1`: puertos 3000 (web), 9099 (Auth), 8080 (Firestore
    Configura únicamente las variables anteriores en la primera preview. Los interruptores de IA y las credenciales de Twilio se pueden configurar cuando toque validar esos flujos. El modo cloud rechaza las variables de los emuladores y las pruebas automáticas siguen trabajando en local.
 4. Selecciona Frankfurt como región de las funciones si Firestore está en Frankfurt. Tras desplegar en una preview protegida, crea una cuenta de prueba, da de alta un hotel, importa un PDF o Word, publica la ficha y abre el enlace del QR desde la preview.
 
-En esta fase cloud, la ficha se puede completar a mano y con documentos. El rastreo web y la búsqueda automática de fotos quedan pendientes de su ejecutor externo. El desarrollo local sigue permitiendo ambos.
+En cloud, la ficha se puede completar a mano y con documentos. Para recuperar datos web durante el alta, configura el importador externo. La búsqueda automática de fotos se ejecuta en desarrollo local.
+
+## Activar la importación web en Vercel
+
+Vercel guarda la solicitud en Firestore. Eventarc inicia el importador privado en Cloud Run al crear un documento en `imports/{jobId}`. El importador escribe las propuestas en el borrador y la pantalla muestra su progreso aunque se vuelva a abrir más tarde. Ejecuta el importador en Google Cloud, ya que las [condiciones de Vercel](https://vercel.com/legal/acceptable-use-policy) excluyen el rastreo.
+
+1. En el mismo proyecto que Firestore, confirma la [facturación de Google Cloud](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans) y habilita Cloud Run, Cloud Build, Artifact Registry, Eventarc y Pub/Sub. Eventarc debe usar la [ubicación de la base de datos](https://docs.cloud.google.com/eventarc/docs/locations#cloud-firestore). En `heydeni-staging` es `eur3`. Cloud Run admite una región individual. Usa `europe-west1` para situarlo en una de las regiones de lectura y escritura de `eur3`.
+2. Usa una cuenta de servicio de Cloud Run con `roles/datastore.user` para leer y escribir en Firestore. Usa una cuenta de Eventarc con `roles/eventarc.eventReceiver` en el proyecto y `roles/run.invoker` en este servicio, y una cuenta de compilación con `roles/run.builder` en el proyecto. Cloud Run usa su identidad asignada automáticamente. [Identidad de Cloud Run](https://docs.cloud.google.com/run/docs/securing/service-identity), [permisos de Eventarc](https://docs.cloud.google.com/eventarc/docs/roles-permissions) y [cuenta de compilación](https://docs.cloud.google.com/run/docs/configuring/services/build-service-account).
+3. Desde el repositorio, define `HEYDENI_PROJECT`, `HEYDENI_RUN_REGION`, `HEYDENI_FIRESTORE_LOCATION`, `HEYDENI_WORKER_SA`, `HEYDENI_EVENTARC_SA` y `HEYDENI_BUILD_SA` con el ID del proyecto, las ubicaciones de Cloud Run y Firestore, y los emails de las tres cuentas. Despliega el `Dockerfile` y crea el disparador:
+
+   ```sh
+   gcloud run deploy heydeni-imports --source=. --project="$HEYDENI_PROJECT" \
+     --region="$HEYDENI_RUN_REGION" --service-account="$HEYDENI_WORKER_SA" \
+     --build-service-account="projects/$HEYDENI_PROJECT/serviceAccounts/$HEYDENI_BUILD_SA" \
+     --no-allow-unauthenticated --invoker-iam-check --ingress=internal \
+     --min-instances=0 --max-instances=2 --concurrency=1 --timeout=120s \
+     --set-env-vars="FIREBASE_PROJECT_ID=$HEYDENI_PROJECT,IMPORT_EXTRACTION_MODE=rules,ALLOW_PAID_AI_CALLS=false"
+
+   gcloud run services add-iam-policy-binding heydeni-imports --project="$HEYDENI_PROJECT" \
+     --region="$HEYDENI_RUN_REGION" --member="serviceAccount:$HEYDENI_EVENTARC_SA" \
+     --role=roles/run.invoker
+
+   gcloud eventarc triggers create heydeni-import-created --project="$HEYDENI_PROJECT" \
+     --location="$HEYDENI_FIRESTORE_LOCATION" --destination-run-service=heydeni-imports \
+     --destination-run-region="$HEYDENI_RUN_REGION" --service-account="$HEYDENI_EVENTARC_SA" \
+     --event-filters="type=google.cloud.firestore.document.v1.created" \
+     --event-filters="database=(default)" --event-filters-path-pattern="document=imports/{jobId}" \
+     --event-data-content-type=application/protobuf
+
+   HEYDENI_IMPORT_SUBSCRIPTION=$(gcloud eventarc triggers describe heydeni-import-created \
+     --project="$HEYDENI_PROJECT" --location="$HEYDENI_FIRESTORE_LOCATION" --format='value(transport.pubsub.subscription)')
+   gcloud pubsub subscriptions update "$HEYDENI_IMPORT_SUBSCRIPTION" \
+     --project="$HEYDENI_PROJECT" --ack-deadline=180
+   ```
+
+   El [plazo de confirmación de Eventarc](https://docs.cloud.google.com/run/docs/triggering/trigger-with-events) debe cubrir los 120 segundos de ejecución del servicio. El trabajador admite reintentos de una solicitud interrumpida. El navegador puede volver a solicitar un trabajo que lleve 15 minutos pendiente.
+
+4. Con el disparador activo, define `CLOUD_WEB_IMPORT_ENABLED=true` en el entorno de Vercel que apunta a ese Firestore y vuelve a desplegar. La primera prueba usa las reglas de extracción existentes. El piloto admite hasta 6 solicitudes diarias por cuenta y 20 en total, con reinicio a medianoche UTC. Para desactivar nuevas importaciones, retira la variable y vuelve a desplegar.
+5. Prueba con una cuenta nueva. Pega la URL de un hotel, pulsa **Conectar e importar** y comprueba la ficha al volver al dashboard. Revisa las fuentes del nombre, contacto, servicios y preguntas frecuentes antes de publicar. Añade un segundo hotel con la URL específica de ese establecimiento y comprueba que cada uno conserva su propio borrador.
 
 ## Cómo probar el recorrido
 

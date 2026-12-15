@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isAllowedLocalOrigin, localConfig } from "../../src/lib/local-config";
-import { appConfig, firebaseAuthEndpoint, isAllowedAppOrigin } from "../../src/lib/app-config";
+import { appConfig, firebaseAuthEndpoint, isAllowedAppOrigin, webImportEnabled } from "../../src/lib/app-config";
 import {
   hotelSchema,
   hotelRegistrationSchema,
@@ -39,6 +39,11 @@ describe("conexión de la preview con Firebase cloud", () => {
     FIREBASE_WEB_API_KEY: "test-key-not-a-credential",
     APP_ORIGIN: "https://preview.example.test",
   };
+  it("activa la importación cloud solo con el interruptor explícito", () => {
+    expect(webImportEnabled(config)).toBe(true);
+    expect(webImportEnabled(cloud)).toBe(false);
+    expect(webImportEnabled({ ...cloud, CLOUD_WEB_IMPORT_ENABLED: "true" })).toBe(true);
+  });
   it("usa el endpoint HTTPS de Firebase y limita los cambios al origen configurado", () => {
     const settings = appConfig(cloud);
     expect(settings.mode).toBe("cloud");

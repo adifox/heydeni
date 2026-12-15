@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/
+!src/lib/
+!src/lib/**
+!scripts/
+!scripts/import-cloud.ts

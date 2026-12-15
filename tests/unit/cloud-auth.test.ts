@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  applicationDefault: vi.fn(),
   cert: vi.fn(),
   initializeApp: vi.fn(),
   createSessionCookie: vi.fn(),
@@ -9,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("firebase-admin/app", () => ({
+  applicationDefault: mocks.applicationDefault,
   cert: mocks.cert,
   getApps: () => [],
   initializeApp: mocks.initializeApp,
@@ -22,6 +24,7 @@ vi.mock("next/headers", () => ({
 }));
 
 import { authRequest, startSession } from "../../src/lib/auth";
+import { firebase, importWorkerConfig } from "../../src/lib/firebase";
 
 const projectId = "heydeni-staging-example";
 const account = {
@@ -86,5 +89,35 @@ describe("sesiones de Firebase en la preview", () => {
       expect.objectContaining({ httpOnly: true, secure: false, sameSite: "strict" }),
     );
     expect(mocks.cert).not.toHaveBeenCalled();
+  });
+});
+
+describe("identidad de servicio del importador cloud", () => {
+  it("conecta a Firestore sin usar la clave web ni el JSON de Vercel", () => {
+    vi.stubEnv("FIREBASE_MODE", "import-worker");
+    vi.stubEnv("K_SERVICE", "heydeni-imports");
+    vi.stubEnv("FIREBASE_SERVICE_ACCOUNT_JSON", undefined);
+    vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", undefined);
+    vi.stubEnv("FIREBASE_WEB_API_KEY", undefined);
+    vi.stubEnv("APP_ORIGIN", undefined);
+    firebase();
+    expect(mocks.applicationDefault).toHaveBeenCalledOnce();
+    expect(mocks.cert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { K_SERVICE: undefined },
+    { VERCEL: "1" },
+    { FIREBASE_PROJECT_ID: "demo-heydeni" },
+    { FIREBASE_SERVICE_ACCOUNT_JSON: "{}" },
+    { FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080" },
+    { NODE_ENV: "test" },
+  ])("rechaza el modo worker fuera de su entorno", (overrides) => {
+    expect(() => importWorkerConfig({
+      FIREBASE_MODE: "import-worker",
+      FIREBASE_PROJECT_ID: projectId,
+      K_SERVICE: "heydeni-imports",
+      ...overrides,
+    })).toThrow();
   });
 });

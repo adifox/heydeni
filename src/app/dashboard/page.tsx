@@ -6,7 +6,7 @@ import { latestImport } from "@/lib/import-jobs";
 import { importSummary } from "@/lib/information";
 import { Dashboard } from "@/components/dashboard";
 import { chatAIConfig } from "@/lib/deni-provider";
-import { appConfig } from "@/lib/app-config";
+import { webImportEnabled } from "@/lib/app-config";
 export const dynamic = "force-dynamic";
 export default async function DashboardPage({
   searchParams,
@@ -15,7 +15,7 @@ export default async function DashboardPage({
 }) {
   const user = await currentUser();
   if (!user) redirect("/");
-  const webImportEnabled = appConfig().mode === "emulator";
+  const importEnabled = webImportEnabled();
   const hotels = await ownedHotels(user.uid);
   const { hotel: selectedId } = await searchParams;
   const adding = selectedId === "nuevo";
@@ -28,7 +28,7 @@ export default async function DashboardPage({
   const [knowledge, job] = hotel
     ? await Promise.all([
         readKnowledge(user.uid, hotel.id),
-        webImportEnabled ? latestImport(user.uid, hotel.id) : null,
+        importEnabled ? latestImport(user.uid, hotel.id) : null,
       ])
     : [null, null];
   return (
@@ -39,7 +39,7 @@ export default async function DashboardPage({
       hotel={hotel}
       initialKnowledge={knowledge}
       initialImport={importSummary(job)}
-      webImportEnabled={webImportEnabled}
+      webImportEnabled={importEnabled}
       chatAIEnabled={Boolean(chatAIConfig())}
     />
   );

@@ -154,6 +154,7 @@ export type ImportJob = {
     omittedAICharacters: number;
   };
   aiRequested?: boolean;
+  expiresAt?: number;
   id: string;
   hotelId: string;
   requestedBy: string;
