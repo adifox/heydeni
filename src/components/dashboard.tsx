@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import type { Answer, Hotel } from "@/lib/contracts";
 import type { Knowledge, ImportSummary } from "@/lib/information";
@@ -16,6 +16,14 @@ type Message = {
   kind?: Answer["kind"];
   sources?: Answer["sources"];
 };
+
+function subscribeToSection(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+
+const readSection = () => window.location.hash.slice(1);
+const initialSection = () => "";
 
 export function Dashboard({
   email,
@@ -44,10 +52,14 @@ export function Dashboard({
   const [importJob, setImportJob] = useState(initialImport);
   const importing =
     importJob?.status === "queued" || importJob?.status === "running";
+  const section = useSyncExternalStore(subscribeToSection, readSection, initialSection);
+  const active = !importing && (section === "prueba" || (hotel && section === "pagina-huespedes"))
+    ? section
+    : hotel ? "contenido" : "hotel";
+  const showingInformation = active === "hotel" || active === "contenido";
   useEffect(() => {
-    if (importing) window.scrollTo({ top: 0, behavior: "instant" });
-  }, [importing]);
-  const [active, setActive] = useState(initialHotel ? "contenido" : "hotel");
+    if (importing || section) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [importing, section]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -87,12 +99,6 @@ export function Dashboard({
       ).length + (knowledge.published.items?.length ?? 0)
     : 0;
 
-  function navigate(section: string) {
-    setActive(section);
-    document
-      .getElementById(section)
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
   async function saveHotel(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -134,7 +140,6 @@ export function Dashboard({
         const { id, name, website } = created;
         setHotels((previous) => [...previous, { id, name, website }]);
         window.history.replaceState(null, "", `/dashboard?hotel=${id}`);
-        setActive("contenido");
       }
       setBusy(false);
     }
@@ -186,7 +191,7 @@ export function Dashboard({
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <Brand />
+        <Brand beta />
         <HotelSwitcher
           hotels={hotels}
           selectedId={hotel?.id}
@@ -209,14 +214,15 @@ export function Dashboard({
                 (hotel ? id === "contenido" : id === "hotel"),
             )
             .map(([id, icon, label]) => (
-              <button
+              <a
                 className={`nav-item ${active === id ? "selected" : ""}`}
                 key={id}
-                onClick={() => navigate(id)}
+                href={`#${id}`}
+                aria-current={active === id ? "location" : undefined}
               >
                 <Icon name={icon} />
                 {label}
-              </button>
+              </a>
             ))}
         </nav>
         <div className="sidebar-note">
@@ -245,236 +251,224 @@ export function Dashboard({
         </div>
       </aside>
       <div className="main-area">
-        <header className="topbar">
-          <span>El concierge de tu hotel</span>
-          <span className="local-badge">Prueba local</span>
-        </header>
         <main className="dashboard-main">
-          {hotel && !importing ? (
+          {hotel && !importing && (
             <HotelHeader
               key={`${hotel.id}:${hotel.website}`}
               hotel={{ ...hotel, name: hotelName }}
             />
-          ) : !hotel ? (
+          )}
+          {!hotel && showingInformation && (
             <div className="page-heading">
               <div>
                 <div className="eyebrow">BIENVENIDO A HEYDENI</div>
-                <h1>
-                  {hotel
-                    ? "Tu hotel tiene mucho que contar."
-                    : hotels.length
-                      ? "Añade otro hotel."
-                      : "Empecemos por tu hotel."}
-                </h1>
+                <h1>{hotels.length ? "Añade otro hotel." : "Empecemos por tu hotel."}</h1>
                 <p className="muted">
-                  {hotel
-                    ? "Dale a Deni la información que compartirías desde recepción."
-                    : "Crea su perfil y prepara las primeras respuestas para tus huéspedes."}
+                  Crea su perfil y prepara las primeras respuestas para tus huéspedes.
                 </p>
               </div>
             </div>
-          ) : null}
+          )}
           {!importing && (
             <>
-              <div className="setup-banner">
-                <span className="banner-icon">
-                  <Icon name="spark" size={25} />
-                </span>
-                <div>
-                  <strong>
-                    Una buena respuesta empieza con información de confianza.
-                  </strong>
-                  <p>
-                    {webImportEnabled
-                      ? "Importa su web, completa los campos y revisa lo que Deni puede compartir."
-                      : "Completa la ficha o importa un documento y revisa lo que Deni puede compartir."}
-                  </p>
+              {showingInformation && (
+                <div className="setup-banner">
+                  <span className="banner-icon">
+                    <Icon name="spark" size={25} />
+                  </span>
+                  <div>
+                    <strong>
+                      Una buena respuesta empieza con información de confianza.
+                    </strong>
+                    <p>
+                      {webImportEnabled
+                        ? "Importa su web, completa los campos y revisa lo que Deni puede compartir."
+                        : "Completa la ficha o importa un documento y revisa lo que Deni puede compartir."}
+                    </p>
+                  </div>
+                  <span className="pill">{publishedCount} datos publicados</span>
                 </div>
-                <span className="pill">{publishedCount} datos publicados</span>
-              </div>
+              )}
               {error && (
                 <p className="message error" role="alert">
                   {error}
                 </p>
               )}
-              {notice && (
+              {showingInformation && notice && (
                 <p className="message success" role="status">
                   {notice}
                 </p>
               )}
             </>
           )}
-          <div className={`dashboard-grid${importing ? " is-importing" : ""}`}>
-            <div className="editor-column">
-              {!hotel && (
-                <section className="panel" id="hotel">
-                  <div className="section-heading">
-                    <span className="section-icon">
-                      <Icon name="hotel" />
-                    </span>
-                    <div>
-                      <h2>Información del hotel</h2>
-                      <p>{webImportEnabled ? "Conecta su web para empezar." : "Añade la web de tu hotel para crear la ficha."}</p>
-                    </div>
-                  </div>
-                  <form onSubmit={saveHotel} className="stack">
-                    <label>
-                      Web del hotel
-                      <input
-                        name="website"
-                        required
-                        type="url"
-                        maxLength={500}
-                        placeholder="https://tuhotel.com"
-                      />
-                      <span className="field-help">
-                        {webImportEnabled
-                          ? "Buscaremos el nombre, el contacto y la información del hotel. Podrás corregir los datos y completar lo que falte antes de publicarlos."
-                          : "Después podrás completar los datos del hotel o importarlos desde un documento."}
-                      </span>
-                    </label>
-                    <div className="form-footer">
-                      <span className="field-help">
-                        Solo tu cuenta puede editar este hotel.
-                      </span>
-                      <button className="button primary" disabled={busy}>
-                        {busy ? "Guardando…" : webImportEnabled ? "Conectar e importar" : "Crear ficha"}
-                      </button>
-                    </div>
-                  </form>
-                </section>
-              )}
-              {hotel && (
-                <section
-                  className={`panel${importing ? " import-panel" : ""}`}
-                  id="contenido"
-                >
-                  {!importing && (
-                    <div className="section-heading">
-                      <span className="section-icon">
-                        <Icon name="book" />
-                      </span>
-                      <div>
-                        <h2>Información del hotel</h2>
-                        <p>
-                          {completedImport
-                            ? "Revisa los datos encontrados y completa lo que falte."
-                            : "Completa los datos que Deni puede compartir con tus huéspedes."}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                  <InformationEditor
-                    key={hotel.id}
-                    hotel={hotel}
-                    initial={knowledge}
-                    initialImport={importJob}
-                    webImportEnabled={webImportEnabled}
-                    onImportChange={setImportJob}
-                    onWebsiteChange={async (website) => {
-                      await requestJson(`/api/hotels/${hotel.id}`, "PATCH", {
-                        website,
-                      });
-                      setHotel({ ...hotel, website });
-                    }}
-                    onChange={updateKnowledge}
-                  />
-                </section>
-              )}
-            </div>
-            {!importing && (
-              <aside className="preview-column">
-                {hotel && (
-                  <GuestPagePanel
-                    hotelId={hotel.id}
-                    enabled={guestPageEnabled}
-                    hasPublication={Boolean(knowledge?.published)}
-                    onVisibilityChange={setGuestPageEnabled}
-                  />
-                )}
-                <section className="chat-panel" id="prueba">
-                  <div className="chat-heading">
-                    <span className="deni-avatar">d</span>
-                    <div>
-                      <h2>Una conversación con Deni</h2>
-                      <p>{chatHotelName}</p>
-                    </div>
-                  </div>
-                  <div className="chat-disclaimer">
-                    {chatAIEnabled
-                      ? "Chat de prueba con IA"
-                      : "Simulación · IA del chat desactivada"}
-                  </div>
-                  <div
-                    className="chat-messages"
-                    aria-live="polite"
-                    aria-label="Conversación de prueba"
-                  >
-                    <div className="bubble deni">
-                      {hotel
-                        ? `¡Hola! Soy Deni, tu concierge en ${chatHotelName}. Prueba a preguntarme por el desayuno o la hora de salida.`
-                        : "Aquí podrás probar las respuestas cuando hayas creado tu hotel."}
-                    </div>
-                    {messages.map((message, index) => (
-                      <div className={`bubble ${message.role}`} key={index}>
-                        {message.text}
-                        {message.kind && (
-                          <span className="source-label">
-                            {message.kind === "grounded"
-                              ? "Información aprobada"
-                              : "Contacto con recepción"}
-                          </span>
-                        )}
-                        {!!message.sources?.length && (
-                          <details className="chat-evidence">
-                            <summary>Ver información utilizada</summary>
-                            {message.sources.map((source, index) => (
-                              <div key={index}>
-                                <strong>{source.label}</strong>
-                                <p>{source.excerpt}</p>
-                              </div>
-                            ))}
-                          </details>
-                        )}
-                      </div>
-                    ))}
-                    {chatBusy && (
-                      <p className="field-help" role="status">
-                        Deni está respondiendo…
-                      </p>
-                    )}
-                  </div>
-                  <form className="chat-form" onSubmit={ask}>
-                    <label className="sr-only" htmlFor="question">
-                      Pregunta para Deni
-                    </label>
-                    <input
-                      id="question"
-                      value={question}
-                      onChange={(event) => setQuestion(event.target.value)}
-                      disabled={!hotel || chatBusy}
-                      placeholder="Escribe tu pregunta…"
-                      maxLength={500}
-                      required
-                    />
-                    <button
-                      className="button primary"
-                      disabled={!hotel || !question.trim() || chatBusy}
-                    >
-                      Enviar
-                    </button>
-                  </form>
-                </section>
-                <div className="trust-note">
-                  <Icon name="shield" size={20} />
-                  <p>
-                    Este chat utiliza solo la ficha publicada de tu hotel. Si
-                    falta información, ofrece el contacto de recepción.
-                  </p>
+          {!hotel && (
+            <section className="panel" id="hotel" hidden={active !== "hotel"}>
+              <div className="section-heading">
+                <span className="section-icon">
+                  <Icon name="hotel" />
+                </span>
+                <div>
+                  <h2>Información del hotel</h2>
+                  <p>{webImportEnabled ? "Conecta su web para empezar." : "Añade la web de tu hotel para crear la ficha."}</p>
                 </div>
-              </aside>
-            )}
-          </div>
+              </div>
+              <form onSubmit={saveHotel} className="stack">
+                <label>
+                  Web del hotel
+                  <input
+                    name="website"
+                    required
+                    type="url"
+                    maxLength={500}
+                    placeholder="https://tuhotel.com"
+                  />
+                  <span className="field-help">
+                    {webImportEnabled
+                      ? "Buscaremos el nombre, el contacto y la información del hotel. Podrás corregir los datos y completar lo que falte antes de publicarlos."
+                      : "Después podrás completar los datos del hotel o importarlos desde un documento."}
+                  </span>
+                </label>
+                <div className="form-footer">
+                  <span className="field-help">
+                    Solo tu cuenta puede editar este hotel.
+                  </span>
+                  <button className="button primary" disabled={busy}>
+                    {busy ? "Guardando…" : webImportEnabled ? "Conectar e importar" : "Crear ficha"}
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+          {hotel && (
+            <section
+              className={`panel${importing ? " import-panel" : ""}`}
+              id="contenido"
+              hidden={active !== "contenido"}
+            >
+              {!importing && (
+                <div className="section-heading">
+                  <span className="section-icon">
+                    <Icon name="book" />
+                  </span>
+                  <div>
+                    <h2>Información del hotel</h2>
+                    <p>
+                      {completedImport
+                        ? "Revisa los datos encontrados y completa lo que falte."
+                        : "Completa los datos que Deni puede compartir con tus huéspedes."}
+                    </p>
+                  </div>
+                </div>
+              )}
+              <InformationEditor
+                key={hotel.id}
+                hotel={hotel}
+                initial={knowledge}
+                initialImport={importJob}
+                webImportEnabled={webImportEnabled}
+                onImportChange={setImportJob}
+                onWebsiteChange={async (website) => {
+                  await requestJson(`/api/hotels/${hotel.id}`, "PATCH", {
+                    website,
+                  });
+                  setHotel({ ...hotel, website });
+                }}
+                onChange={updateKnowledge}
+              />
+            </section>
+          )}
+          {active === "pagina-huespedes" && hotel && (
+            <GuestPagePanel
+              hotelId={hotel.id}
+              enabled={guestPageEnabled}
+              hasPublication={Boolean(knowledge?.published)}
+              onVisibilityChange={setGuestPageEnabled}
+            />
+          )}
+          {active === "prueba" && (
+            <>
+              <section className="chat-panel" id="prueba">
+                <div className="chat-heading">
+                  <span className="deni-avatar">d</span>
+                  <div>
+                    <h2>Una conversación con Deni</h2>
+                    <p>{chatHotelName}</p>
+                  </div>
+                </div>
+                <div className="chat-disclaimer">
+                  {chatAIEnabled
+                    ? "Chat de prueba con IA"
+                    : "Simulación · IA del chat desactivada"}
+                </div>
+                <div
+                  className="chat-messages"
+                  aria-live="polite"
+                  aria-label="Conversación de prueba"
+                >
+                  <div className="bubble deni">
+                    {hotel
+                      ? `¡Hola! Soy Deni, tu concierge en ${chatHotelName}. Prueba a preguntarme por el desayuno o la hora de salida.`
+                      : "Aquí podrás probar las respuestas cuando hayas creado tu hotel."}
+                  </div>
+                  {messages.map((message, index) => (
+                    <div className={`bubble ${message.role}`} key={index}>
+                      {message.text}
+                      {message.kind && (
+                        <span className="source-label">
+                          {message.kind === "grounded"
+                            ? "Información aprobada"
+                            : "Contacto con recepción"}
+                        </span>
+                      )}
+                      {!!message.sources?.length && (
+                        <details className="chat-evidence">
+                          <summary>Ver información utilizada</summary>
+                          {message.sources.map((source, index) => (
+                            <div key={index}>
+                              <strong>{source.label}</strong>
+                              <p>{source.excerpt}</p>
+                            </div>
+                          ))}
+                        </details>
+                      )}
+                    </div>
+                  ))}
+                  {chatBusy && (
+                    <p className="field-help" role="status">
+                      Deni está respondiendo…
+                    </p>
+                  )}
+                </div>
+                <form className="chat-form" onSubmit={ask}>
+                  <label className="sr-only" htmlFor="question">
+                    Pregunta para Deni
+                  </label>
+                  <input
+                    id="question"
+                    value={question}
+                    onChange={(event) => setQuestion(event.target.value)}
+                    disabled={!hotel || chatBusy}
+                    placeholder="Escribe tu pregunta…"
+                    maxLength={500}
+                    required
+                  />
+                  <button
+                    className="button primary"
+                    disabled={!hotel || !question.trim() || chatBusy}
+                  >
+                    Enviar
+                  </button>
+                </form>
+              </section>
+              <div className="trust-note">
+                <Icon name="shield" size={20} />
+                <p>
+                  Este chat utiliza solo la ficha publicada de tu hotel. Si
+                  falta información, ofrece el contacto de recepción.
+                </p>
+              </div>
+            </>
+          )}
           <footer className="dashboard-footer">
             Hecho para cuidar de tus huéspedes.
             <span>HeyDeni · Primera versión local</span>

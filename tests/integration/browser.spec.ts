@@ -1,8 +1,54 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { randomBytes, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { pdfDocument } from "../fixtures/hotel-documents";
+
+function sectionLink(page: Page, name: string) {
+  return page.getByRole("navigation", { name: "Secciones del dashboard" })
+    .getByRole("link", { name, exact: true });
+}
+
+test("Mi espacio muestra una sección y conserva la edición al volver", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Entrar con un hotel de ejemplo" }).click();
+  const information = sectionLink(page, "Información del hotel");
+  const guestPage = sectionLink(page, "Página y QR");
+  const chat = sectionLink(page, "Probar Deni");
+  const name = page.getByLabel("Nombre del hotel", { exact: true });
+  const hotelHeading = page
+    .getByRole("region", { name: "Cabecera del hotel" })
+    .getByRole("heading", { name: "Hotel Brisa", exact: true });
+  const panel = page.getByRole("region", { name: "Página para huéspedes" });
+  const conversation = page.getByLabel("Conversación de prueba");
+
+  await expect(information).toHaveAttribute("aria-current", "location");
+  await expect(hotelHeading).toBeVisible();
+  await expect(panel).toBeHidden();
+  await expect(conversation).toBeHidden();
+  await name.fill("Hotel Brisa por revisar");
+
+  await guestPage.click();
+  await expect(page).toHaveURL(/#pagina-huespedes$/);
+  await expect(guestPage).toHaveAttribute("aria-current", "location");
+  await expect(hotelHeading).toBeVisible();
+  await expect(panel).toBeVisible();
+  await expect(name).toBeHidden();
+  await expect(conversation).toBeHidden();
+
+  await chat.click();
+  await expect(chat).toHaveAttribute("aria-current", "location");
+  await expect(hotelHeading).toBeVisible();
+  await expect(conversation).toBeVisible();
+  await expect(panel).toBeHidden();
+  await expect(name).toBeHidden();
+  await page.goBack();
+  await expect(panel).toBeVisible();
+  await information.click();
+  await expect(name).toBeVisible();
+  await expect(name).toHaveValue("Hotel Brisa por revisar");
+});
 
 test("página para huéspedes y QR estables, con datos aprobados y acceso revocable", async ({
   page,
@@ -13,6 +59,7 @@ test("página para huéspedes y QR estables, con datos aprobados y acceso revoca
   await page
     .getByRole("button", { name: "Entrar con un hotel de ejemplo" })
     .click();
+  await sectionLink(page, "Página y QR").click();
   const panel = page.getByRole("region", { name: "Página para huéspedes" });
   await expect(panel.getByRole("status")).toHaveText("Página oculta");
   await panel
@@ -200,6 +247,7 @@ test("completa una pregunta de huésped tras importar y Deni la usa al publicar"
   await page.getByRole("checkbox", { name: /He revisado la ficha/ }).check();
   await page.getByRole("button", { name: "Publicar información" }).click();
   await expect(page.getByText("Información revisada y publicada para Deni.")).toBeVisible();
+  await sectionLink(page, "Probar Deni").click();
   await page.getByLabel("Pregunta para Deni").fill(question);
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
   await expect(page.getByLabel("Conversación de prueba")).toContainText(reply);
@@ -227,6 +275,7 @@ test("importa un documento PDF y Deni usa el dato tras publicarlo", async ({ pag
   await page.getByRole("checkbox", { name: /He revisado la ficha/ }).check();
   await page.getByRole("button", { name: "Publicar información" }).click();
   await expect(page.getByText("Información revisada y publicada para Deni.")).toBeVisible();
+  await sectionLink(page, "Probar Deni").click();
   await page.getByLabel("Pregunta para Deni").fill(question);
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
   await expect(page.getByLabel("Conversación de prueba")).toContainText(answer);
@@ -247,6 +296,7 @@ test("gestiona tres hoteles desde el selector y conserva la ficha, el chat y el 
   const options = page.getByRole("navigation", {
     name: "Hoteles de tu cuenta",
   });
+  await sectionLink(page, "Página y QR").click();
   const panel = page.getByRole("region", { name: "Página para huéspedes" });
   await panel
     .getByRole("button", { name: "Activar página", exact: true })
@@ -254,6 +304,7 @@ test("gestiona tres hoteles desde el selector y conserva la ficha, el chat y el 
   const brisaUrl = await panel
     .getByRole("link", { name: "Abrir página" })
     .getAttribute("href");
+  await sectionLink(page, "Probar Deni").click();
   const chat = page.getByLabel("Conversación de prueba");
   await page
     .getByLabel("Pregunta para Deni")
@@ -301,6 +352,8 @@ test("gestiona tres hoteles desde el selector y conserva la ficha, el chat y el 
   await expect(
     page.getByLabel("Nombre del hotel", { exact: true }),
   ).toHaveValue("Hotel de prueba");
+  await sectionLink(page, "Probar Deni").click();
+  await expect(chat).toBeVisible();
   await expect(chat).not.toContainText("07:30 a 10:30");
   const endpoint = `/api/hotels/${second.hotelId}/knowledge`;
   const { knowledge } = await (await page.request.get(endpoint)).json();
@@ -313,6 +366,7 @@ test("gestiona tres hoteles desde el selector y conserva la ficha, el chat y el 
     ).status(),
   ).toBe(200);
   await page.reload();
+  await sectionLink(page, "Página y QR").click();
   await panel
     .getByRole("button", { name: "Activar página", exact: true })
     .click();
@@ -333,6 +387,7 @@ test("gestiona tres hoteles desde el selector y conserva la ficha, el chat y el 
   await expect(
     page.getByLabel("Nombre del hotel", { exact: true }),
   ).toHaveValue("Hotel Brisa");
+  await sectionLink(page, "Página y QR").click();
   await expect(
     panel.getByRole("link", { name: "Abrir página" }),
   ).toHaveAttribute("href", brisaUrl!);
@@ -358,6 +413,7 @@ for (const hostname of ["127.0.0.1", "localhost"]) {
     await expect(
       page.getByLabel("Nombre del hotel", { exact: true }).first(),
     ).toHaveValue("Hotel Brisa");
+    await sectionLink(page, "Probar Deni").click();
     await page
       .getByLabel("Pregunta para Deni")
       .fill("¿A qué hora es el desayuno?");
@@ -549,6 +605,7 @@ test("registro, hotel, aprobación, prueba de Deni y cierre de sesión", async (
   await expect(
     page.getByRole("status").filter({ hasText: "publicada" }),
   ).toBeVisible();
+  await sectionLink(page, "Probar Deni").click();
   await page
     .getByLabel("Pregunta para Deni")
     .fill("¿Hasta qué hora hay desayuno?");
@@ -566,6 +623,7 @@ test("registro, hotel, aprobación, prueba de Deni y cierre de sesión", async (
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await page.screenshot({ path: "test-results/heydeni-dashboard.png" });
   await page.reload();
+  await sectionLink(page, "Información del hotel").click();
   await expect(
     page.getByLabel("Nombre del hotel", { exact: true }).first(),
   ).toHaveValue("Hotel Horizonte ficticio");
@@ -649,6 +707,7 @@ test("la reimportación muestra el estado en curso y recupera la ficha anterior 
   await expect(
     page.getByRole("button", { name: "Importar desde la web", exact: true }),
   ).toBeEnabled();
+  await sectionLink(page, "Probar Deni").click();
   await expect(page.getByLabel("Conversación de prueba")).toBeVisible();
 });
 
@@ -765,7 +824,7 @@ test("ejemplo usable en móvil, sin desbordamiento ni conexiones externas", asyn
   await expect(
     page.getByLabel("Nombre del hotel", { exact: true }).first(),
   ).toHaveValue("Hotel Brisa");
-  await page.getByRole("button", { name: "Probar Deni", exact: true }).click();
+  await sectionLink(page, "Probar Deni").click();
   await page
     .getByLabel("Pregunta para Deni")
     .fill("¿A qué hora es el desayuno?");

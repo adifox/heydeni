@@ -76,13 +76,14 @@ export function Icon({
     </svg>
   );
 }
-export function Brand() {
+export function Brand({ beta = false }: { beta?: boolean }) {
   return (
     <span className="brand">
       <span className="brand-mark">d</span>
       <span>
         heydeni<span className="brand-period">.</span>
       </span>
+      {beta && <span className="brand-beta">Beta</span>}
     </span>
   );
 }

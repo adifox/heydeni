@@ -102,6 +102,16 @@ small {
 .brand-period {
   color: #83bba8;
 }
+.brand-beta {
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--mint);
+  color: var(--green-dark);
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: normal;
+}
 .pill {
   display: inline-flex;
   align-items: center;
@@ -561,6 +571,7 @@ textarea {
   border-radius: 6px;
   font-size: 0.875rem;
   color: var(--muted);
+  text-decoration: none;
 }
 .nav-item:hover {
   background: var(--light);
@@ -640,19 +651,6 @@ textarea {
   flex: 1;
   min-width: 0;
 }
-.topbar {
-  height: 76px;
-  background: #fff;
-  border-bottom: 1px solid var(--line);
-  padding: 0 39px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.topbar > span:first-child {
-  font-size: 0.8125rem;
-  color: var(--muted);
-}
 .dashboard-main {
   max-width: 1330px;
   margin: auto;
@@ -695,16 +693,6 @@ textarea {
 }
 .setup-banner .pill {
   margin-left: auto;
-}
-.dashboard-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr);
-  gap: 25px;
-}
-.editor-column {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
 }
 .panel {
   background: white;
@@ -807,10 +795,6 @@ textarea {
   min-width: 16px;
   margin-top: 3px;
   accent-color: var(--green);
-}
-.preview-column {
-  scroll-margin-top: 20px;
-  min-width: 0;
 }
 .guest-page-panel {
   margin-bottom: 18px;
@@ -967,25 +951,6 @@ textarea {
   .dashboard-main {
     padding: 30px 23px 0;
   }
-  .topbar {
-    padding: 0 23px;
-  }
-  .dashboard-grid {
-    grid-template-columns: 1fr;
-  }
-  .preview-column {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 15px;
-    align-items: start;
-  }
-  .chat-panel {
-    grid-row: span 2;
-  }
-  .guest-page-panel {
-    grid-column: 1 / -1;
-    margin-bottom: 0;
-  }
   .auth-story {
     padding: 35px 30px;
   }
@@ -1102,13 +1067,6 @@ textarea {
   .main-area {
     margin: 0;
   }
-  .topbar {
-    height: 49px;
-    padding: 0 20px;
-  }
-  .topbar > span:first-child {
-    font-size: 0.6875rem;
-  }
   .dashboard-main {
     padding: 27px 17px 0;
   }
@@ -1130,16 +1088,9 @@ textarea {
   .setup-banner p {
     font-size: 0.75rem;
   }
-  .dashboard-grid {
-    gap: 20px;
-  }
   .panel {
     padding: 20px 17px;
   }
-  .preview-column {
-    display: block;
-  }
-  .guest-page-panel { margin-bottom: 18px; }
   .form-footer {
     align-items: flex-start;
   }
@@ -1253,9 +1204,6 @@ textarea {
 .import-status p {
   margin: 7px 0 0;
   font-size: 0.8125rem;
-}
-.dashboard-grid.is-importing {
-  grid-template-columns: minmax(0, 1fr);
 }
 .panel.import-panel {
   padding: 0;
