@@ -82,10 +82,6 @@ export function ImportProgress({
             <span className="import-step-mark">3</span>Revisar y completar
           </li>
         </ol>
-        <p className="import-progress-note">
-          Puedes cerrar esta página. La importación continuará y podrás revisar
-          los datos al volver.
-        </p>
       </div>
     </div>
   );

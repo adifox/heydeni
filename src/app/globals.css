@@ -1417,7 +1417,7 @@ textarea {
   justify-content: center;
   gap: 32px;
   list-style: none;
-  margin: 28px 0;
+  margin: 28px 0 0;
   padding: 0;
   font-size: .8125rem;
   color: var(--muted);
@@ -1451,12 +1451,6 @@ textarea {
   border-color: var(--green);
   color: var(--white);
 }
-.import-progress-note {
-  margin: 0;
-  text-align: center;
-  font-size: .8125rem;
-  color: var(--muted);
-}
 .import-manual-option {
   padding-top: 8px;
   font-size: .875rem;
@@ -1489,8 +1483,7 @@ textarea {
   .import-progress-details { padding: 24px; }
   .import-progress-status { justify-content: flex-start; font-size: .875rem; align-items: flex-start; }
   .import-activity { margin-top: 8px; }
-  .import-progress-steps { flex-direction: column; gap: 16px; margin: 24px 0; }
-  .import-progress-note { text-align: left; line-height: 1.6; }
+  .import-progress-steps { flex-direction: column; gap: 16px; margin: 24px 0 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .import-progress * { animation: none !important; }

@@ -171,6 +171,7 @@ test("completa una pregunta de huésped tras importar y Deni la usa al publicar"
   const response = await queued;
   expect(response.status()).toBe(202);
   const { job } = await response.json();
+  await expect(page.getByText(/Puedes cerrar esta página/)).toHaveCount(0);
   await importFixture(job.id, baseURL!, "guest-questions");
 
   const tab = page.getByRole("button", { name: /Preguntas por completar/ });
@@ -186,8 +187,14 @@ test("completa una pregunta de huésped tras importar y Deni la usa al publicar"
   await expect(pool).toContainText("¿Cuál es el horario de las piscinas?");
   await expect(pool).not.toContainText("¿Hay alguna piscina climatizada?");
   await expect(page.locator(".guest-questions summary").filter({ hasText: /24-Hour reception|Wi-Fi common area/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "Guardar borrador" }).click();
-  await expect(page.getByText(/Borrador guardado/)).toBeVisible();
+  await expect(page.locator(".guest-questions summary").filter({ hasText: /Alquiler de bicicletas|Bicycle rental/ })).toHaveCount(1);
+  await expect(page.getByText("¿Hay que reservar las bicicletas de alquiler con antelación?", { exact: true })).toHaveCount(1);
+  await expect(page.locator(".guest-questions summary").filter({ hasText: /Lavandería|Laundry/ })).toHaveCount(1);
+  await expect(page.getByText("¿Usar la lavandería tiene coste adicional?", { exact: true })).toHaveCount(1);
+  const save = page.getByRole("button", { name: "Guardar borrador" });
+  await save.click();
+  const form = page.locator("form").filter({ has: save });
+  await expect(form.getByRole("status").filter({ hasText: "Borrador guardado" })).toBeInViewport();
   expect((await (await page.request.get(`/api/hotels/${job.hotelId}/knowledge`)).json()).knowledge.published).toBeNull();
 
   await page.getByRole("checkbox", { name: /He revisado la ficha/ }).check();

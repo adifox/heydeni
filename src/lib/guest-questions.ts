@@ -16,7 +16,7 @@ export const guestAnswerEditsSchema = z
   .refine((edits) => new Set(edits.map(({ id }) => id)).size === edits.length);
 
 export type GuestAnswer = z.infer<typeof guestAnswerEditsSchema>[number];
-type GuestQuestion = GuestAnswer & { question: string };
+type GuestQuestion = GuestAnswer & { question: string; aliasIds?: string[]; alternativeAnswers?: string[] };
 type ServiceQuestions = { id: string; title: string; questions: GuestQuestion[] };
 
 export function normalizeGuestQuestion(text: string) {
@@ -72,7 +72,7 @@ type QuestionWording = Partial<Record<Facet, string>>;
 function practicalQuestions(key: string, title: string): QuestionWording {
   const { hours, price, booking, access, dietary, location, heated, insurance, storage } = facets;
   if (/\b(?:wifi|wi fi|internet)\b/.test(key)) {
-    if (/\b(?:adult|adults) only\b|\bsolo adultos\b/.test(key)) {
+    if (/\b(?:adult|adults) only\b|\bsolo (?:para )?adultos\b/.test(key)) {
       return { price: "¿Es gratuito el wifi de la zona solo para adultos?" };
     }
     if (/\b(?:common areas?|zonas? comunes?|areas? comunes?)\b/.test(key)) {
@@ -81,7 +81,8 @@ function practicalQuestions(key: string, title: string): QuestionWording {
     return { price: "¿Es gratuito el wifi?" };
   }
   if (/\b(?:desayuno|breakfast)\b/.test(key)) {
-    return { hours: "¿Cuál es el horario del desayuno?", dietary: "¿Hay opciones de desayuno para dietas especiales?" };
+    const breakfast = /\b(?:bufe|buffet)\b/.test(key) ? "desayuno bufé" : "desayuno";
+    return { hours: `¿Cuál es el horario del ${breakfast}?`, dietary: `¿Hay opciones de ${breakfast} para dietas especiales?` };
   }
   if (/\b(?:restaurantes?|restaurants?|buffet|bufe)\b/.test(key)) {
     if (/^(?:buffet restaurant|restaurant buffet|restaurante (?:bufe|buffet))$/.test(key)) {
@@ -101,7 +102,7 @@ function practicalQuestions(key: string, title: string): QuestionWording {
     if (/\b(?:splash zone|infantil|toboganes?|water slides?)\b/.test(key)) {
       return { hours: "¿En qué horario abre la zona de juegos acuáticos?" };
     }
-    if (/\b(?:adults? only|solo adultos)\b/.test(key)) {
+    if (/\b(?:adults? only|solo (?:para )?adultos)\b/.test(key)) {
       return { hours: "¿Cuál es el horario de la piscina solo para adultos?", heated: heated.question("la piscina solo para adultos") };
     }
     if (/^(?:piscinas?|pools?|swimming pools?)$/.test(key)) {
@@ -118,8 +119,9 @@ function practicalQuestions(key: string, title: string): QuestionWording {
   if (/\b(?:aparcamiento|parking)\b/.test(key)) {
     return { price: price.question(title), booking: booking.question(title), location: location.question(title) };
   }
-  if (/\b(?:transfers?|traslados?|shuttle)\b/.test(key)) {
-    const transport = /\b(?:beach|playa)\b/.test(key) ? "el transporte a la playa" : `el servicio «${title}»`;
+  if (/\b(?:transfers?|traslados?|shuttle|lanzadera)\b/.test(key)) {
+    const beachTransfer = /\b(?:beach|playa)\b/.test(key) && !/\b(?:shuttle|lanzadera)\b/.test(key);
+    const transport = beachTransfer ? "el transporte a la playa" : `el servicio «${title}»`;
     return {
       price: `¿Tiene coste adicional ${transport}?`,
       booking: `¿Hay que reservar ${transport}?`,
@@ -140,7 +142,9 @@ function practicalQuestions(key: string, title: string): QuestionWording {
     return { price: price.question(title), booking: booking.question(title) };
   }
   if (/\b(?:lavanderia|laundry)\b/.test(key)) {
-    return { price: "¿Usar la lavandería tiene coste adicional?" };
+    return { price: key === "lavanderia autoservicio"
+      ? "¿Usar la lavandería de autoservicio tiene coste adicional?"
+      : "¿Usar la lavandería tiene coste adicional?" };
   }
   if (/\b(?:consigna|luggage storage|left luggage|guardar maletas)\b/.test(key)) {
     return { storage: storage.question() };
@@ -154,6 +158,45 @@ function serviceName(title: string) {
 
 const genericTitle = /^(?:(?:nuestros )?servicios(?: a su completa disposicion.*)?|instalaciones|amenities|facilities|(?:tour|visita) virtual(?: del hotel)?)$/;
 const privateDetail = /\b(?:contrasenas?|passwords?|passcodes?|claves? (?:de |del )?wi ?fi|codigos? de acceso)\b/;
+const bicycleRental = "Alquiler de bicicletas";
+const serviceTranslations: [title: string, aliases: string[]][] = [
+  [bicycleRental, [
+    "Alquiler de bicicleta", "Alquiler de bici", "Alquiler de bicis",
+    ...["bike", "bikes", "bicycle", "bicycles"].flatMap((vehicle) => [
+      `${vehicle} rental`, `${vehicle} rentals`, `${vehicle} hire`,
+      `rental of ${vehicle}`, `rentals of ${vehicle}`, `hire of ${vehicle}`,
+    ]),
+  ]],
+  ["Lavandería", ["Laundry", "Laundry service", "Servicio de lavandería"]],
+  ["Lavandería autoservicio", ["Self-service laundry", "Self-service laundry room", "Lavandería de autoservicio"]],
+  ["Aparcamiento", ["Parking", "Hotel parking", "Aparcamiento del hotel"]],
+  ["Gimnasio", ["Gym", "Fitness centre", "Fitness center"]],
+  ["Gimnasio exterior", ["Outdoor gym", "Gimnasio al aire libre"]],
+  ["Piscinas", ["Piscina", "Pool", "Pools", "Swimming pool", "Swimming pools"]],
+  ["Piscina exterior", ["Outdoor pool", "Outdoor swimming pool", "Piscina al aire libre"]],
+  ["Piscina cubierta", ["Indoor pool", "Indoor swimming pool", "Piscina interior"]],
+  ["Piscina solo para adultos", ["Adults-only pool", "Pool for adults only", "Piscina solo adultos"]],
+  ["Desayuno", ["Breakfast"]],
+  ["Desayuno bufé", ["Breakfast buffet", "Buffet breakfast", "Desayuno buffet"]],
+  ["Restaurante bufé", ["Buffet restaurant", "Restaurant buffet", "Restaurante buffet"]],
+  ["Bar de la piscina", ["Pool bar", "Poolside bar", "Bar piscina"]],
+  ["Servicio de habitaciones", ["Room service"]],
+  ["Wifi", ["Wi-Fi", "Wireless internet"]],
+  ["Wifi de las zonas comunes", ["Wi-Fi common area", "Wi-Fi common areas", "Wi-Fi in common areas", "Wifi en zonas comunes", "Wi-Fi en zonas comunes"]],
+  ["Wifi de la zona solo para adultos", ["Wi-Fi adults-only zone", "Wi-Fi adults-only area", "Wi-Fi in the adults-only area", "Wifi zona solo adultos", "Wifi de la zona solo adultos"]],
+  ["Consigna de equipaje", ["Consigna", "Luggage storage", "Baggage storage", "Left luggage", "Guardar maletas"]],
+  ["Alquiler de coches", ["Alquiler de coche", "Car rental", "Car rentals", "Car hire", "Rent a car"]],
+  ["Traslados", ["Transfer", "Transfers", "Servicio de traslados"]],
+  ["Traslado al aeropuerto", ["Airport transfer", "Airport transfers", "Traslados al aeropuerto"]],
+  ["Traslado a la playa", ["Beach transfer", "Beach transfers", "Traslados a la playa"]],
+  ["Lanzadera", ["Shuttle service", "Servicio de lanzadera"]],
+  ["Lanzadera al aeropuerto", ["Airport shuttle", "Airport shuttle service"]],
+  ["Lanzadera a la playa", ["Beach shuttle", "Beach shuttle service"]],
+  ["Recepción 24 horas", ["24-hour reception", "24-hour front desk", "Recepción 24 h"]],
+];
+const translatedServiceNames = new Map(serviceTranslations.flatMap(([title, aliases]) =>
+  [title, ...aliases].map((name) => [normalizeGuestQuestion(name), title] as const),
+));
 
 type ReviewFields = Pick<HotelInformation, "breakfastStart" | "breakfastEnd" | "parkingLocation" | "parkingConditions">;
 
@@ -180,7 +223,9 @@ export function guestServiceQuestions(
     .map(({ title }) => normalizeGuestQuestion(title)));
   for (const item of items) {
     if (!item.enabled || (item.category !== "service" && item.category !== "facility")) continue;
-    const key = normalizeGuestQuestion(serviceName(item.title));
+    const name = normalizeGuestQuestion(serviceName(item.title));
+    const translated = translatedServiceNames.get(name);
+    const key = translated ? normalizeGuestQuestion(translated) : name;
     if (key.length < 3 || genericTitle.test(key) || privateDetail.test(key)) continue;
     const group = groups.get(key);
     if (group) group.push(item);
@@ -189,29 +234,39 @@ export function guestServiceQuestions(
   const byId = new Map(answers.map(({ id, answer }) => [id, answer]));
   return [...groups].flatMap(([key, entries]) => {
     const service = entries[0];
-    const title = serviceName(service.title);
+    const serviceIds = [...new Set(entries.map(({ alternativeTo, id }) => alternativeTo ?? id))];
+    const names = new Set(entries.map(({ title }) => normalizeGuestQuestion(serviceName(title))));
+    const translated = translatedServiceNames.get(key);
+    const title = translated && (names.size > 1 || translated === bicycleRental)
+      ? translated
+      : serviceName(service.title);
     const wording = practicalQuestions(key, title);
     const questionKeys = new Set(Object.values(wording).map(normalizeGuestQuestion));
     const related = faqs.filter(({ title }) => {
       const question = normalizeGuestQuestion(title);
-      return ` ${question} `.includes(` ${key} `) || questionKeys.has(question);
+      return [...names].some((name) => ` ${question} `.includes(` ${name} `)) || questionKeys.has(question);
     });
     const details = [
       ...entries.map(({ title, content }) => `${title}\n${content}`),
       ...related.map(({ content }) => content),
     ].join("\n").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
     // Keep saved answers editable and publishable when a suggestion is retired.
-    const questions = (Object.keys(facets) as Facet[]).flatMap((facet) => {
-      const id = `${service.alternativeTo ?? service.id}:${facet}`;
-      const answer = byId.get(id) ?? "";
-      const question = wording[facet] ?? (answer ? facets[facet].question(title) : undefined);
+    const questions = (Object.keys(facets) as Facet[]).flatMap((facet): GuestQuestion[] => {
+      const [id, ...aliasIds] = serviceIds.map((serviceId) => `${serviceId}:${facet}`);
+      const saved = [...new Set([id, ...aliasIds].map((key) => byId.get(key)?.trim()).filter((value): value is string => Boolean(value)))];
+      const answer = saved.length === 1 ? saved[0] : "";
+      const question = wording[facet] ?? (saved.length ? facets[facet].question(title) : undefined);
       if (!question) return [];
       if (
-        !options.includeCovered && !answer &&
+        !options.includeCovered && !saved.length &&
         (answeredFaqTitles.has(normalizeGuestQuestion(question)) ||
           facets[facet].covered.test(details) || coveredByField(key, facet, options.values))
       ) return [];
-      return [{ id, question, answer }];
+      return [{
+        id, question, answer,
+        ...(aliasIds.length ? { aliasIds } : {}),
+        ...(saved.length > 1 ? { alternativeAnswers: saved } : {}),
+      }];
     });
     return questions.length ? [{ id: service.id, title, questions }] : [];
   });
@@ -223,17 +278,24 @@ export function applyGuestAnswerEdits(
   items: KnowledgeItem[],
   previousItems: KnowledgeItem[] = items,
 ) {
-  const allowed = new Set([items, previousItems].flatMap((scope) =>
-    guestServiceQuestions(scope, previous, { includeCovered: true })
-      .flatMap(({ questions }) => questions.map(({ id }) => id)),
-  ));
+  const allowed = new Map<string, GuestQuestion>();
+  for (const scope of [previousItems, items]) {
+    for (const { questions } of guestServiceQuestions(scope, previous, { includeCovered: true })) {
+      for (const question of questions) {
+        for (const id of [question.id, ...(question.aliasIds ?? [])]) allowed.set(id, question);
+      }
+    }
+  }
   const answers = new Map(previous.map(({ id, answer }) => [id, answer]));
+  const updated = new Set<string>();
   for (const { id, answer } of edits) {
-    if (!allowed.has(id) || privateDetail.test(normalizeGuestQuestion(answer))) {
+    const question = allowed.get(id);
+    if (!question || updated.has(question.id) || privateDetail.test(normalizeGuestQuestion(answer))) {
       throw new Error("Respuesta de huésped no válida para esta ficha.");
     }
-    if (answer) answers.set(id, answer);
-    else answers.delete(id);
+    updated.add(question.id);
+    for (const related of [question.id, ...(question.aliasIds ?? [])]) answers.delete(related);
+    if (answer) answers.set(question.id, answer);
   }
   const result = [...answers].map(([id, answer]) => ({ id, answer }));
   if (result.length > MAX_GUEST_ANSWERS || new TextEncoder().encode(JSON.stringify(result)).length > MAX_GUEST_ANSWER_BYTES) {

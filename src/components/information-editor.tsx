@@ -63,7 +63,7 @@ export function InformationEditor({
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ text: string; at: "sources" | "save" | "publish" } | null>(null);
   const [error, setError] = useState("");
   const [manualMode, setManualMode] = useState(false);
   const [sourceForm, setSourceForm] = useState<"website" | "document" | null>(null);
@@ -127,7 +127,7 @@ export function InformationEditor({
     setValues((previous) => ({ ...previous, [id]: value }) as HotelInformation);
     setDirty(true);
     setConfirmed(false);
-    setNotice("");
+    setNotice(null);
     setError("");
   }
   function editItem(
@@ -146,21 +146,21 @@ export function InformationEditor({
     });
     setDirty(true);
     setConfirmed(false);
-    setNotice("");
+    setNotice(null);
     setError("");
   }
   function editGuestAnswer(id: string, answer: string) {
     setGuestAnswerDrafts((previous) => ({ ...previous, [id]: answer }));
     setDirty(true);
     setConfirmed(false);
-    setNotice("");
+    setNotice(null);
     setError("");
   }
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
-    setNotice("");
+    setNotice(null);
     try {
       const data = await requestJson<{ knowledge: Knowledge }>(
         `/api/hotels/${hotel.id}/knowledge`,
@@ -182,9 +182,7 @@ export function InformationEditor({
       setGuestAnswerDrafts({});
       setDirty(false);
       setConfirmed(false);
-      setNotice(
-        "Borrador guardado. Revisa los campos y publica cuando estén listos.",
-      );
+      setNotice({ text: "Borrador guardado.", at: "save" });
       onChange(data.knowledge);
     } catch (error) {
       setError(
@@ -197,7 +195,7 @@ export function InformationEditor({
   async function publish() {
     setBusy(true);
     setError("");
-    setNotice("");
+    setNotice(null);
     try {
       const data = await requestJson<{ knowledge: Knowledge }>(
         `/api/hotels/${hotel.id}/knowledge/publish`,
@@ -207,7 +205,7 @@ export function InformationEditor({
       setKnowledge(data.knowledge);
       setConfirmed(false);
       onChange(data.knowledge);
-      setNotice("Información revisada y publicada para Deni.");
+      setNotice({ text: "Información revisada y publicada para Deni.", at: "publish" });
     } catch (error) {
       setError(
         error instanceof Error ? error.message : "No se ha podido publicar.",
@@ -219,7 +217,7 @@ export function InformationEditor({
   async function importWeb() {
     setBusy(true);
     setError("");
-    setNotice("");
+    setNotice(null);
     setConfirmed(false);
     try {
       const data = await requestJson<{ job: ImportSummary }>(
@@ -248,7 +246,7 @@ export function InformationEditor({
     setBusy(true);
     setUploading(true);
     setError("");
-    setNotice("");
+    setNotice(null);
     setConfirmed(false);
     try {
       const response = await fetch(`/api/hotels/${hotel.id}/documents`, { method: "POST", body: data });
@@ -258,7 +256,7 @@ export function InformationEditor({
       setValues(result.knowledge.values);
       setItems(result.knowledge.items ?? []);
       setGuestAnswerDrafts({});
-      setNotice(result.notice);
+      setNotice({ text: result.notice, at: "sources" });
       onChange(result.knowledge);
       form.reset();
       setSourceForm(null);
@@ -277,11 +275,11 @@ export function InformationEditor({
     ).trim();
     setBusy(true);
     setError("");
-    setNotice("");
+    setNotice(null);
     try {
       await onWebsiteChange(website);
       setSourceForm(null);
-      setNotice("Web actualizada. Puedes volver a importar la información.");
+      setNotice({ text: "Web actualizada. Puedes volver a importar la información.", at: "sources" });
     } catch (error) {
       setError(
         error instanceof Error
@@ -455,9 +453,9 @@ export function InformationEditor({
           {error}
         </p>
       )}
-      {notice && (
+      {notice?.at === "sources" && (
         <p className="message success" role="status">
-          {notice}
+          {notice.text}
         </p>
       )}
       {showFields ? (
@@ -639,17 +637,29 @@ export function InformationEditor({
                           <summary>
                             {title}<span> · {pending ? `${pending} por completar` : "Completado"}</span>
                           </summary>
-                          {questions.map(({ id: questionId, question, answer }) => (
-                            <label className="guest-question" key={questionId}>
-                              {question}
+                          {questions.map(({ id: questionId, question, answer, alternativeAnswers }) => (
+                            <div className="guest-question" key={questionId}>
+                              <label htmlFor={`guest-answer-${questionId}`}>{question}</label>
+                              {alternativeAnswers && (
+                                <div className="conflict-note">
+                                  <span>Hay varias respuestas guardadas. Elige una o escribe la correcta.</span>
+                                  {alternativeAnswers.map((alternative) => (
+                                    <button type="button" className="candidate-button" key={alternative}
+                                      disabled={busy || importing} onClick={() => editGuestAnswer(questionId, alternative)}>
+                                      {alternative}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
                               <textarea
+                                id={`guest-answer-${questionId}`}
                                 value={guestAnswer(questionId, answer)}
                                 onChange={(event) => editGuestAnswer(questionId, event.target.value)}
                                 maxLength={MAX_GUEST_ANSWER_LENGTH}
                                 rows={2}
                                 disabled={busy || importing}
                               />
-                            </label>
+                            </div>
                           ))}
                         </details>
                       );
@@ -658,6 +668,7 @@ export function InformationEditor({
                 ) : <p className="empty-note">No hay preguntas pendientes en los servicios incluidos.</p>}
               </div>
             )}
+            {notice?.at === "save" && <p className="message success" role="status">{notice.text}</p>}
             <div className="form-footer">
               <span className="field-help">
                 Guardar no cambia la versión que utiliza Deni.
@@ -668,6 +679,7 @@ export function InformationEditor({
             </div>
           </form>
           <div className="publish-box">
+            {notice?.at === "publish" && <p className="message success" role="status">{notice.text}</p>}
             <label className="checkbox-label">
               <input
                 type="checkbox"
