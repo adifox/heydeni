@@ -19,7 +19,8 @@ export async function POST(request: Request) {
   if (!signature) return new Response(null, { status: 403 });
   if (!/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(request.headers.get("content-type") ?? ""))
     return new Response(null, { status: 415 });
-  if (new URL(request.url).search) return new Response(null, { status: 400 });
+  const search = new URL(request.url).search;
+  if (search && search !== config.search) return new Response(null, { status: 400 });
 
   try {
     const form = new URLSearchParams(await readTextBody(request, 16384));

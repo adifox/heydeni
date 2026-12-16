@@ -35,7 +35,18 @@ export function twilioSandboxConfig(env: Record<string, string | undefined> = pr
     url.href !== `${url.origin}${twilioWebhookPath}`
   ) return null;
 
-  return { authToken, accountSid: sid, testSender: `whatsapp:${phone}`, url: url.href };
+  const previewSecret = env.VERCEL_ENV === "preview"
+    ? env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim()
+    : undefined;
+  if (previewSecret) url.searchParams.set("x-vercel-protection-bypass", previewSecret);
+
+  return {
+    authToken,
+    accountSid: sid,
+    testSender: `whatsapp:${phone}`,
+    url: url.href,
+    search: url.search,
+  };
 }
 
 export function validTwilioSignature(

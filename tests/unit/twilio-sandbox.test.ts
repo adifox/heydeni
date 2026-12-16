@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   hotelReference,
@@ -39,6 +40,28 @@ describe("Sandbox de WhatsApp", () => {
     expect(twilioSandboxConfig(env)?.url).toBe(env.TWILIO_WHATSAPP_WEBHOOK_URL);
     expect(twilioSandboxConfig({ ...env, TWILIO_AUTH_TOKEN: "" })).toBeNull();
     expect(twilioSandboxConfig({ ...env, TWILIO_WHATSAPP_WEBHOOK_URL: "https://webhook.example.test/" })).toBeNull();
+  });
+
+  it("valida la firma con la URL de automatización solo en Preview", () => {
+    const env = {
+      TWILIO_ACCOUNT_SID: `AC${"a".repeat(32)}`,
+      TWILIO_AUTH_TOKEN: "token-de-prueba",
+      TWILIO_WHATSAPP_TEST_PHONE: "+12025550123",
+      TWILIO_WHATSAPP_WEBHOOK_URL: "https://webhook.example.test/api/whatsapp/twilio",
+      VERCEL_AUTOMATION_BYPASS_SECRET: "secreto-ficticio",
+    };
+    const preview = twilioSandboxConfig({ ...env, VERCEL_ENV: "preview" })!;
+    const production = twilioSandboxConfig({ ...env, VERCEL_ENV: "production" })!;
+    const form = new URLSearchParams({ Body: "Hola" });
+    const suffix = "?x-vercel-protection-bypass=secreto-ficticio";
+    const signature = createHmac("sha1", env.TWILIO_AUTH_TOKEN)
+      .update(env.TWILIO_WHATSAPP_WEBHOOK_URL + suffix + "BodyHola")
+      .digest("base64");
+
+    expect(preview.search).toBe(suffix);
+    expect(production.search).toBe("");
+    expect(validTwilioSignature(preview, form, signature)).toBe(true);
+    expect(validTwilioSignature(production, form, signature)).toBe(false);
   });
 
   it("distingue el mensaje preparado de referencias sueltas o múltiples", () => {
