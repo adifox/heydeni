@@ -4,7 +4,8 @@ import { firebase } from "./firebase";
 import { hotelForUser, membershipIncludesHotel } from "./hotels";
 import { AppError } from "./contracts";
 import { initialKnowledge, knowledgeRef } from "./knowledge";
-import { mergeImport, type ImportJob, type Knowledge } from "./information";
+import { mergeWebImport, type ImportJob, type Knowledge } from "./information";
+import { saveImportedHotelCover } from "./hotel-cover";
 import { type ImportResult } from "./importer/crawl";
 import { extractHotelWebsite } from "./importer/pipeline";
 import { ImportError, publicUrl } from "./importer/network";
@@ -186,17 +187,20 @@ export async function processOneImport(
         const current = info.exists
           ? (info.data() as Knowledge)
           : initialKnowledge(hotel);
-        const canApply =
-          current.revision === claimed.baseRevision &&
-          new URL(currentHotel.data()?.website as string).href === claimed.url;
+        const website = currentHotel.data()!.website as string;
+        const normalized = new URL(website);
+        normalized.hash = "";
+        const canApply = current.revision === claimed.baseRevision && normalized.href === claimed.url;
         const warnings = [...result.warnings];
-        if (canApply)
+        if (canApply) {
+          if (result.coverImageUrl)
+            await saveImportedHotelCover(tx, claimed.hotelId, website, result.coverImageUrl);
           tx.set(info.ref, {
-            ...mergeImport(current, result.proposals, result.items),
+            ...mergeWebImport(current, website, result.proposals, result.items),
             revision: current.revision + 1,
             updatedAt: new Date().toISOString(),
           });
-        else
+        } else
           warnings.push(
             "La ficha o su URL cambiaron durante la importación. Se han conservado tus cambios; vuelve a importar para revisar nuevas propuestas.",
           );

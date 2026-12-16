@@ -85,13 +85,19 @@ export async function saveInformation(
         throw new AppError(400, "Revisa las respuestas de huéspedes antes de guardar la ficha.");
       }
     }
+    const webSuggestions = current.webIdentitySuggestions?.website === hotel.website
+      ? current.webIdentitySuggestions.fields
+      : undefined;
     for (const id of fieldIds) {
       if (values[id] !== current.values[id]) {
-        if (!next.manualFields.includes(id)) next.manualFields.push(id);
-        const chosen = current.conflicts[id]?.find((candidate) => candidate.value === values[id]);
+        const fromWeb = webSuggestions?.[id]?.find((candidate) => candidate.value === values[id]);
+        if (fromWeb) next.manualFields = next.manualFields.filter((field) => field !== id);
+        else if (!next.manualFields.includes(id)) next.manualFields.push(id);
+        const chosen = fromWeb ?? current.conflicts[id]?.find((candidate) => candidate.value === values[id]);
         if (chosen) next.sources[id] = chosen.sources;
         else delete next.sources[id];
         delete next.conflicts[id];
+        if (next.webIdentitySuggestions) delete next.webIdentitySuggestions.fields[id];
       }
     }
     next.values = values;

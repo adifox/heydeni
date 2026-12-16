@@ -645,6 +645,45 @@ test("la reimportación muestra el estado en curso y recupera la ficha anterior 
   await expect(page.getByLabel("Conversación de prueba")).toBeVisible();
 });
 
+test("actualizar desde la web propone otro nombre y correo y refresca la foto", async ({ page, baseURL }) => {
+  await page.route("https://images.example.com/brisa*.jpg", (route) => route.fulfill({
+    contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320"/>',
+  }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Entrar con un hotel de ejemplo" }).click();
+  await page.getByRole("button", { name: "Cambiar web" }).click();
+  await page.getByLabel("Web del hotel", { exact: true }).fill("https://hotel.example.com/brisa/");
+  await page.getByRole("button", { name: "Guardar web" }).click();
+
+  async function importWebsite(label: string, scenario: string) {
+    const requested = page.waitForResponse((response) =>
+      response.url().endsWith("/imports") && response.request().method() === "POST");
+    await page.getByRole("button", { name: label, exact: true }).click();
+    const response = await requested;
+    expect(response.status()).toBe(202);
+    await importFixture((await response.json()).job.id, baseURL!, scenario);
+    return response.url();
+  }
+
+  const header = page.getByRole("region", { name: "Cabecera del hotel" });
+  await importWebsite("Importar desde la web", "profile-first");
+  await expect(header.getByRole("img")).toHaveAttribute("src", "https://images.example.com/brisa.jpg");
+  const endpoint = await importWebsite("Actualizar desde la web", "profile-refresh");
+  await expect(header.getByRole("img")).toHaveAttribute("src", "https://images.example.com/brisa-nueva.jpg");
+  await expect(page.getByLabel("Nombre del hotel", { exact: true })).toHaveValue("Hotel Brisa");
+  await expect(page.getByLabel("Email de recepción", { exact: true })).toHaveValue("recepcion@brisa.example.test");
+  await page.getByRole("button", { name: "Usar Hotel Brisa Renovado" }).click();
+  await page.getByRole("button", { name: "Usar reservas@brisa.example.test" }).click();
+  await page.getByRole("button", { name: "Guardar borrador" }).click();
+  await expect(header.getByRole("heading", { name: "Hotel Brisa Renovado" })).toBeVisible();
+  const { knowledge } = await (await page.request.get(endpoint)).json();
+  expect(knowledge.values.receptionEmail).toBe("reservas@brisa.example.test");
+  expect(knowledge.sources.name[0].url).toBe("https://hotel.example.com/brisa/");
+  expect(knowledge.published.values.name).toBe("Hotel Brisa");
+  expect(knowledge.published.values.receptionEmail).toBe("recepcion@brisa.example.test");
+});
+
 test("un fallo al iniciar la importación conserva la ficha para completarla", async ({
   page,
   baseURL,

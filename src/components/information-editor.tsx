@@ -302,6 +302,9 @@ export function InformationEditor({
     total + questions.filter(({ id, answer }) => !guestAnswer(id, answer).trim()).length, 0,
   );
   const conflicts = Object.keys(knowledge.conflicts).length;
+  const webSuggestions = knowledge.webIdentitySuggestions?.website === hotel.website
+    ? knowledge.webIdentitySuggestions.fields
+    : undefined;
   const completedImport = job?.status === "completed" && job.applied ? job : null;
   const sourceActionsDisabled = busy || dirty;
   const hasImportedInformation =
@@ -495,6 +498,7 @@ export function InformationEditor({
               .map((id) => {
                 const definition = fieldDefinitions[id];
                 const candidates = knowledge.conflicts[id];
+                const suggestions = webSuggestions?.[id];
                 return (
                   <div className="information-field" key={id}>
                     <label htmlFor={`info-${id}`}>{definition.label}</label>
@@ -563,6 +567,32 @@ export function InformationEditor({
                         <span className="field-help">
                           Guarda el borrador para confirmar tu elección.
                         </span>
+                      </div>
+                    )}
+                    {!!suggestions?.length && (
+                      <div className="stack">
+                        <strong>Encontrado en la web</strong>
+                        {suggestions.map((candidate) => (
+                          <div key={candidate.value}>
+                            <button
+                              type="button"
+                              className="candidate-button"
+                              onClick={() => edit(id, candidate.value)}
+                              disabled={busy || importing || values[id] === candidate.value}
+                            >
+                              Usar {candidate.value}
+                            </button>
+                            {!!candidate.sources.length && (
+                              <details className="field-sources">
+                                <summary>Ver fuentes ({candidate.sources.length})</summary>
+                                {candidate.sources.map((source, index) => (
+                                  <SourceEvidence source={source} key={`${source.url}-${index}`} />
+                                ))}
+                              </details>
+                            )}
+                          </div>
+                        ))}
+                        <span className="field-help">Guarda el borrador para aplicar el cambio.</span>
                       </div>
                     )}
                     {knowledge.sources[id]?.length ? (

@@ -5,6 +5,11 @@ import { readKnowledge, saveInformation } from "../../src/lib/knowledge";
 import { crawlHotel } from "../../src/lib/importer/crawl";
 import type { ImportJob } from "../../src/lib/information";
 const [jobId, scenario] = process.argv.slice(2);
+const profile = scenario === "profile-first"
+  ? { name: "Hotel Brisa", email: "recepcion@brisa.example.test", image: "brisa.jpg" }
+  : scenario === "profile-refresh"
+    ? { name: "Hotel Brisa Renovado", email: "reservas@brisa.example.test", image: "brisa-nueva.jpg" }
+    : null;
 if (!jobId) throw new Error("Se necesita un trabajo de prueba.");
 const ref = firebase().db.collection("imports").doc(jobId);
 const job = (await ref.get()).data() as ImportJob;
@@ -32,6 +37,8 @@ await processOneImport(async (url) => {
       body: Buffer.from(
         robots
           ? "User-agent: *\nAllow: /"
+          : profile
+            ? `<meta property="og:image" content="https://images.example.com/${profile.image}"><h1>${profile.name}</h1><a href="mailto:${profile.email}">Recepción</a>`
           : scenario === "guest-questions"
             ? '<h1>Hotel de prueba</h1><a href="mailto:recepcion@horizonte.example.test">Recepción</a>' +
               [
@@ -60,4 +67,6 @@ await processOneImport(async (url) => {
     };
   });
 }, jobId);
+if (scenario === "profile-first")
+  await ref.update({ createdAt: new Date(Date.now() - 61_000).toISOString() });
 await firebase().db.terminate();

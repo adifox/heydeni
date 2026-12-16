@@ -1,4 +1,5 @@
 import "server-only";
+import type { Transaction } from "firebase-admin/firestore";
 import { firebase } from "./firebase";
 import { hotelForUser, membershipIncludesHotel } from "./hotels";
 import { AppError } from "./contracts";
@@ -19,6 +20,19 @@ const coverRef = (hotelId: string) =>
     .collection("appearance")
     .doc("cover");
 
+// Forma parte de la transacción del importador, que comprueba el hotel y la URL.
+export async function saveImportedHotelCover(
+  tx: Transaction,
+  hotelId: string,
+  website: string,
+  imageUrl: string,
+) {
+  const ref = coverRef(hotelId);
+  const current = (await tx.get(ref)).data() as CoverRecord | undefined;
+  if (current?.manual && current.website === website) return;
+  tx.set(ref, { imageUrl, website, manual: false, expiresAt: Date.now() + 86400000 });
+}
+
 export async function readHotelCover(
   uid: string,
   hotelId: string,
@@ -26,12 +40,13 @@ export async function readHotelCover(
   const hotel = await hotelForUser(uid, hotelId);
   const cached = (await coverRef(hotelId).get()).data() as
     CoverRecord | undefined;
+  const cloud = appConfig().mode === "cloud";
   if (
     cached?.website === hotel.website &&
-    (cached.manual || cached.expiresAt > Date.now())
+    (cached.manual || cloud || cached.expiresAt > Date.now())
   )
     return { imageUrl: cached.imageUrl };
-  if (appConfig().mode === "cloud") return { imageUrl: null };
+  if (cloud) return { imageUrl: null };
   const key = `${hotelId}:${hotel.website}`;
   const existing = pending.get(key);
   if (existing) return existing;
@@ -50,8 +65,9 @@ export async function readHotelCover(
       )
         throw new AppError(404, "Hotel no disponible.");
       if (profile.data()?.website !== hotel.website) return { imageUrl: null };
-      if (current.data()?.manual && current.data()?.website === hotel.website)
-        return { imageUrl: current.data()!.imageUrl as string | null };
+      const saved = current.data() as CoverRecord | undefined;
+      if (saved?.website === hotel.website && (saved.manual || saved.expiresAt > Date.now()))
+        return { imageUrl: saved.imageUrl };
       tx.set(ref, {
         imageUrl,
         website: hotel.website,

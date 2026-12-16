@@ -42,7 +42,8 @@ vi.mock("../../src/lib/firebase", () => {
     }),
   };
 });
-import { readHotelCover, saveHotelCover } from "../../src/lib/hotel-cover";
+import { firebase } from "../../src/lib/firebase";
+import { readHotelCover, saveHotelCover, saveImportedHotelCover } from "../../src/lib/hotel-cover";
 const website = "https://hotel.example.com/hotel-a/";
 const path = "hotels/hotel-a/appearance/cover";
 beforeEach(() => {
@@ -93,6 +94,19 @@ describe("foto aislada por hotel", () => {
     expect(await readHotelCover("owner-a", "hotel-a")).toEqual({
       imageUrl: "https://cdn.example.com/manual.jpg",
     });
+    expect(mocks.discover).not.toHaveBeenCalled();
+  });
+  it("refresca una portada automática en cloud y respeta una portada manual", async () => {
+    mocks.appConfig.mockReturnValue({ mode: "cloud" });
+    mocks.documents.set(path, { imageUrl: "https://cdn.example.com/old.jpg", website, manual: false, expiresAt: 0 });
+    expect(await readHotelCover("owner-a", "hotel-a")).toEqual({ imageUrl: "https://cdn.example.com/old.jpg" });
+    const newImage = "https://cdn.example.com/new.jpg";
+    const importCover = () => firebase().db.runTransaction((tx) => saveImportedHotelCover(tx, "hotel-a", website, newImage));
+    await importCover();
+    expect(await readHotelCover("owner-a", "hotel-a")).toEqual({ imageUrl: newImage });
+    await saveHotelCover("owner-a", "hotel-a", null);
+    await importCover();
+    expect(await readHotelCover("owner-a", "hotel-a")).toEqual({ imageUrl: null });
     expect(mocks.discover).not.toHaveBeenCalled();
   });
   it("rechaza URL internas sin sobrescribir la foto guardada", async () => {

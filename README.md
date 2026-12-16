@@ -36,7 +36,7 @@ Solo se escucha en `127.0.0.1`: puertos 3000 (web), 9099 (Auth), 8080 (Firestore
    Configura únicamente las variables anteriores en la primera preview. Los interruptores de IA y las credenciales de Twilio se pueden configurar cuando toque validar esos flujos. El modo cloud rechaza las variables de los emuladores y las pruebas automáticas siguen trabajando en local.
 4. Selecciona Frankfurt como región de las funciones si Firestore está en Frankfurt. Tras desplegar en una preview protegida, crea una cuenta de prueba, da de alta un hotel, importa un PDF o Word, publica la ficha y abre el enlace del QR desde la preview.
 
-En cloud, la ficha se puede completar a mano y con documentos. Para recuperar datos web durante el alta, configura el importador externo. La búsqueda automática de fotos se ejecuta en desarrollo local.
+En cloud, la ficha se puede completar a mano y con documentos. Para recuperar los datos y la foto de portada de la web durante el alta, configura el importador externo.
 
 ## Activar la importación web en Vercel
 
@@ -83,7 +83,7 @@ Vercel guarda la solicitud en Firestore. Eventarc inicia el importador privado e
 3. Durante la importación, el dashboard muestra un panel de Deni con el estado real del trabajo. Los campos, la publicación y la conversación de prueba aparecen al terminar. Tras crear el hotel, todos sus datos se mantienen en **Información del hotel**. El nombre y contacto se pueden corregir en **Datos básicos**; ambos deben completarse antes de publicar. El resumen de páginas y elementos recuperados aparece bajo el título. La fila **Web de origen** permite abrir la fuente, **Actualizar desde la web** para repetir la extracción o **Cambiar web** para corregir la URL. Antes de la primera extracción, la acción se llama **Importar desde la web**. Los avisos de errores o cobertura parcial siguen visibles. Si falla, se puede reintentar o elegir **Completar manualmente**. El trabajo se guarda en Firestore y continúa aunque se cierre el navegador; al volver se recupera su estado.
 4. Abrir los apartados **Datos básicos**, **Desayuno**, **Entrada y salida** y **Servicios**. Se muestran los valores encontrados y sus fuentes; lo no encontrado permanece vacío.
    En **Preguntas por completar**, Deni propone dudas de huéspedes sobre los servicios incluidos, agrupadas por servicio. La propuesta se basa en los datos de la ficha y las FAQ importadas. Se puede guardar un horario, una condición o el dato que falte. Las respuestas completadas se incorporan como preguntas frecuentes al publicar y las preguntas vacías no bloquean la publicación.
-5. Resolver los campos contradictorios eligiendo o escribiendo el valor correcto. Los datos aportados manualmente se conservan al reimportar.
+5. Resolver los campos contradictorios eligiendo o escribiendo el valor correcto. Los datos aportados manualmente se conservan al reimportar. Si la web ofrece otro nombre o correo, se muestra una sugerencia en **Datos básicos**. Pulsa **Usar** y guarda el borrador para adoptar ese valor y su fuente.
 6. Guardar el borrador, confirmar que se ha revisado la ficha y pulsar **Publicar información**. Guardar/importar nunca publica automáticamente.
 7. Probar Deni. Usa solo la última versión publicada del hotel correcto. Si faltan datos, facilita contacto humano. Editar el borrador conserva la publicación anterior hasta confirmar otra versión.
 
@@ -109,7 +109,7 @@ Se ha probado el circuito real con la [página de Miraflor Suites facilitada por
 
 ## Cabecera del hotel
 
-Al crear el perfil, el dashboard muestra su nombre, enlace a la web y una foto de portada. Busca una imagen en los metadatos Open Graph, Twitter, Hotel JSON-LD o la cabecera de la página del establecimiento. Esta consulta automática reutiliza el transporte con validación de red, límites y robots; solo consulta la página indicada, no utiliza IA ni consume llamadas del modelo. Los metadatos se guardan por hotel durante 24 horas (una hora si no se encuentra foto).
+El dashboard muestra el nombre, la web y una foto de portada. Al importar o actualizar la web, el importador busca una imagen en los metadatos Open Graph, Twitter, Hotel JSON-LD o la cabecera de la página principal del establecimiento. Reutiliza el HTML ya descargado y guarda la URL encontrada. En cloud, la foto automática sigue disponible hasta la siguiente actualización que encuentre otra imagen. En desarrollo local también se puede descubrir al abrir el dashboard, con una caché de 24 horas (una hora si no se encuentra foto).
 
 **Añadir foto / Cambiar foto** permite guardar una URL de imagen propia; dejarla vacía quita la foto. La elección manual se conserva mientras no cambie la URL del hotel. Si no hay foto o no carga, se mantiene una cabecera gráfica. La imagen remota se carga en el navegador sin enviar el referrer; no se crea un proxy de imágenes ni un servicio de almacenamiento nuevo. Las lecturas y cambios requieren la sesión del propietario y se guardan en `hotels/{hotelId}/appearance/cover`; no alteran el conocimiento de Deni ni publican información.
 

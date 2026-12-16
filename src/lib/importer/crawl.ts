@@ -13,12 +13,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { type SourceDocument } from "./documents";
 import { extractHotelContent, combineKnowledgeItems } from "./content";
 import { pagePriority } from "./priorities";
+import { extractCoverImage } from "./cover";
 import type { KnowledgeItem } from "../information-items";
 
 export type ImportResult = {
   proposals: Proposals;
   pagesRead: number;
   warnings: string[];
+  coverImageUrl?: string;
   items?: KnowledgeItem[];
   coverage?: {
     itemsFound: number;
@@ -150,6 +152,10 @@ export async function crawlHotel(
       visited.add(finalUrl.href);
       queued.add(finalUrl.href);
       result.pagesRead++;
+      if (item.depth === 0) {
+        const image = extractCoverImage(response.body, finalUrl.href, start.href);
+        if (image) result.coverImageUrl = image;
+      }
       const content = extractHotelContent(
         response.body,
         finalUrl.href,

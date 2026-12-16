@@ -21,6 +21,7 @@ export function coverImageUrl(raw: string, base?: string): string | null {
 export function extractCoverImage(
   body: Buffer,
   pageUrl: string,
+  propertyUrl = pageUrl,
 ): string | null {
   const $ = loadBuffer(body);
   const candidates: string[] = [];
@@ -43,7 +44,11 @@ export function extractCoverImage(
     }
     if (typeof value !== "object") return;
     const item = value as Record<string, unknown>;
-    if (/(?:Hotel|LodgingBusiness|Resort)/i.test(String(item["@type"]))) {
+    const declaredUrl = typeof item.url === "string" ? URL.parse(item.url, pageUrl) : undefined;
+    if (
+      /(?:Hotel|LodgingBusiness|Resort)/i.test(String(item["@type"])) &&
+      (declaredUrl === undefined || (declaredUrl && samePropertyPath(declaredUrl, new URL(propertyUrl))))
+    ) {
       const images = Array.isArray(item.image) ? item.image : [item.image];
       for (const image of images.slice(0, 10)) {
         if (typeof image === "string") candidates.push(image);
@@ -133,7 +138,7 @@ export async function discoverHotelCover(
       !/^(text\/html|application\/xhtml\+xml)\b/i.test(page.contentType)
     )
       return null;
-    return extractCoverImage(page.body, page.url);
+    return extractCoverImage(page.body, page.url, start.href);
   } catch {
     return null;
   }

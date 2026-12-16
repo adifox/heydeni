@@ -141,6 +141,7 @@ export type Knowledge = {
   sources: FieldSources;
   manualFields: FieldId[];
   conflicts: Proposals;
+  webIdentitySuggestions?: { website: string; fields: Proposals };
   published: PublishedInformation | null;
   updatedAt: string | null;
 };
@@ -252,5 +253,25 @@ export function mergeImport(
       delete next.conflicts[id];
     }
   }
+  return next;
+}
+
+export function mergeWebImport(
+  knowledge: Knowledge,
+  website: string,
+  proposals: Proposals,
+  items?: KnowledgeItem[],
+): Knowledge {
+  const next = mergeImport(knowledge, proposals, items);
+  const suggestions: Proposals = {};
+  for (const id of ["name", "receptionEmail"] as const) {
+    if (!next.manualFields.includes(id)) continue;
+    const candidates = proposals[id]?.filter(
+      ({ value }) => value.trim().toLowerCase() !== next.values[id].trim().toLowerCase(),
+    );
+    if (candidates?.length) suggestions[id] = candidates;
+  }
+  if (Object.keys(suggestions).length) next.webIdentitySuggestions = { website, fields: suggestions };
+  else delete next.webIdentitySuggestions;
   return next;
 }
