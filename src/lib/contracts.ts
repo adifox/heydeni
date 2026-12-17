@@ -46,6 +46,7 @@ export type Hotel = HotelInput & {
   id: string;
   ownerId: string;
   createdAt: string;
+  importJobId?: string;
 };
 export type Answer = {
   text: string;

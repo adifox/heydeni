@@ -448,6 +448,66 @@ test("el botón de ejemplo muestra el error concreto del servidor", async ({
   ).toBeEnabled();
 });
 
+test("el acceso muestra progreso hasta que se abre el dashboard", async ({ page, baseURL }) => {
+  const email = `login-${randomUUID()}@example.test`;
+  const password = randomBytes(24).toString("hex");
+  const registration = await page.request.post("/api/auth/register", {
+    headers: { Origin: baseURL! },
+    data: { email, password },
+  });
+  expect(registration.ok()).toBe(true);
+  await page.context().clearCookies();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
+  await page.getByLabel("Email de trabajo").fill(email);
+  await page.getByLabel("Contraseña").fill("contraseña-incorrecta");
+  const submit = page.getByRole("button", { name: "Entrar a mi hotel" });
+  await submit.click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Comprueba tu email y contraseña" }),
+  ).toBeVisible();
+  await expect(submit).toBeEnabled();
+
+  const authentication = Promise.withResolvers<void>();
+  const dashboard = Promise.withResolvers<void>();
+  let openingButtonDisabled = false;
+  await page.exposeFunction("recordDashboardProgress", (disabled: boolean) => {
+    openingButtonDisabled = disabled;
+  });
+  await page.evaluate(() => {
+    const button = document.querySelector<HTMLButtonElement>(".auth-panel form button")!;
+    const observer = new MutationObserver(() => {
+      if (button.textContent !== "Abriendo tu espacio…") return;
+      observer.disconnect();
+      const report = (window as typeof window & {
+        recordDashboardProgress?: (disabled: boolean) => Promise<void>;
+      }).recordDashboardProgress;
+      void report?.(button.disabled);
+    });
+    observer.observe(button, { childList: true, characterData: true, subtree: true });
+  });
+  await page.route("**/api/auth/login", async (route) => {
+    await authentication.promise;
+    await route.continue();
+  });
+  await page.route("**/dashboard", async (route) => {
+    await dashboard.promise;
+    await route.continue();
+  });
+  try {
+    await page.getByLabel("Contraseña").fill(password);
+    await submit.click();
+    await expect(page.getByRole("button", { name: "Iniciando sesión…" })).toBeDisabled();
+    authentication.resolve();
+    await expect.poll(() => openingButtonDisabled).toBe(true);
+  } finally {
+    authentication.resolve();
+    dashboard.resolve();
+  }
+  await expect(page).toHaveURL("/dashboard");
+  await expect(page.getByLabel("Web del hotel")).toBeVisible();
+});
+
 test("registro, hotel, aprobación, prueba de Deni y cierre de sesión", async ({
   page,
   baseURL,

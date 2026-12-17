@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { firebase } from "./firebase";
 import { hotelForUser, membershipIncludesHotel } from "./hotels";
-import { AppError } from "./contracts";
+import { AppError, type Hotel } from "./contracts";
 import { initialKnowledge, knowledgeRef } from "./knowledge";
 import { mergeWebImport, type ImportJob, type Knowledge } from "./information";
 import { saveImportedHotelCover } from "./hotel-cover";
@@ -30,11 +30,15 @@ export async function latestImport(
   uid: string,
   hotelId: string,
 ): Promise<ImportJob | null> {
-  const hotel = await hotelForUser(uid, hotelId);
-  const jobId = (hotel as typeof hotel & { importJobId?: string }).importJobId;
+  return readHotelImport(await hotelForUser(uid, hotelId));
+}
+
+/** Use a hotel already authorised by hotelForUser or ownedHotels. */
+export async function readHotelImport(hotel: Hotel): Promise<ImportJob | null> {
+  const jobId = hotel.importJobId;
   if (!jobId) return null;
   const job = (await firebase().db.collection("imports").doc(jobId).get()).data() as ImportJob | undefined;
-  if (!job || job.hotelId !== hotelId) return null;
+  if (!job || job.hotelId !== hotel.id) return null;
   return isPending(job) && isExpired(job, Date.now()) ? { ...job, ...EXPIRED_IMPORT } : job;
 }
 export async function queueImport(

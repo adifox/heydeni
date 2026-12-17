@@ -1,19 +1,36 @@
 "use client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { flushSync } from "react-dom";
 import { requestJson } from "@/lib/client";
 import { Icon } from "./icons";
 
 export function AuthForm({ local }: { local: boolean }) {
-  const router = useRouter();
   const [mode, setMode] = useState<"register" | "login" | "reset">("register");
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"form" | "demo" | "dashboard" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const busy = pending !== null;
+  const progress = pending === "dashboard"
+    ? "Abriendo tu espacio…"
+    : pending === "demo"
+      ? "Preparando el hotel de ejemplo…"
+      : mode === "login"
+        ? "Iniciando sesión…"
+        : mode === "register"
+          ? "Creando tu cuenta…"
+          : "Preparando la recuperación…";
+
+  function openDashboard() {
+    // Commit the progress state before the browser starts a document navigation.
+    flushSync(() => setPending("dashboard"));
+    // Load with the session cookie written by the auth API.
+    window.location.replace("/dashboard");
+  }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
+    if (busy) return;
+    setPending("form");
     setError("");
     setNotice("");
     const data = new FormData(event.currentTarget);
@@ -22,38 +39,37 @@ export function AuthForm({ local }: { local: boolean }) {
         email: data.get("email"),
         ...(mode === "reset" ? {} : { password: data.get("password") }),
       });
-      if (mode === "reset")
+      if (mode === "reset") {
         setNotice(
           local
             ? "Si la cuenta existe, el enlace de recuperación estará disponible en la salida del emulador."
             : "Si la cuenta existe, recibirás un email para restablecer tu contraseña.",
         );
-      else {
-        router.push("/dashboard");
-        router.refresh();
+        setPending(null);
+      } else {
+        openDashboard();
       }
     } catch (error) {
       setError(
         error instanceof Error ? error.message : "No se ha podido acceder.",
       );
-    } finally {
-      setBusy(false);
+      setPending(null);
     }
   }
   async function demo() {
-    setBusy(true);
+    setPending("demo");
     setError("");
+    setNotice("");
     try {
       await requestJson("/api/auth/demo", "POST", { variant: "brisa" });
-      router.push("/dashboard");
-      router.refresh();
+      openDashboard();
     } catch (error) {
       setError(
         error instanceof Error
           ? error.message
           : "No se ha podido abrir el hotel de ejemplo. Vuelve a intentarlo.",
       );
-      setBusy(false);
+      setPending(null);
     }
   }
   function change(next: typeof mode) {
@@ -83,6 +99,7 @@ export function AuthForm({ local }: { local: boolean }) {
           <button
             type="button"
             className={mode === "register" ? "active" : ""}
+            disabled={busy}
             onClick={() => change("register")}
           >
             Crear cuenta
@@ -90,6 +107,7 @@ export function AuthForm({ local }: { local: boolean }) {
           <button
             type="button"
             className={mode === "login" ? "active" : ""}
+            disabled={busy}
             onClick={() => change("login")}
           >
             Iniciar sesión
@@ -138,8 +156,8 @@ export function AuthForm({ local }: { local: boolean }) {
           </p>
         )}
         <button className="button primary full" disabled={busy}>
-          {busy
-            ? "Un momento…"
+          {pending === "form" || pending === "dashboard"
+            ? progress
             : mode === "register"
               ? "Crear mi cuenta"
               : mode === "login"
@@ -147,8 +165,10 @@ export function AuthForm({ local }: { local: boolean }) {
                 : local ? "Generar enlace de recuperación" : "Enviar email de recuperación"}
         </button>
       </form>
+      <span className="sr-only" role="status">{busy ? progress : ""}</span>
       <button
         className="text-button"
+        disabled={busy}
         onClick={() => change(mode === "reset" ? "login" : "reset")}
       >
         {mode === "reset" ? "Volver al acceso" : "¿Has olvidado tu contraseña?"}
@@ -160,7 +180,7 @@ export function AuthForm({ local }: { local: boolean }) {
           </div>
           <button className="button secondary full" onClick={demo} disabled={busy}>
             <Icon name="spark" size={18} />
-            Entrar con un hotel de ejemplo
+            {pending === "demo" ? progress : "Entrar con un hotel de ejemplo"}
           </button>
           <p className="privacy-note">
             <Icon name="shield" size={16} />

@@ -41,8 +41,12 @@ export async function readKnowledge(
   uid: string,
   hotelId: string,
 ): Promise<Knowledge> {
-  const hotel = await hotelForUser(uid, hotelId);
-  const doc = await knowledgeRef(hotelId).get();
+  return readHotelKnowledge(await hotelForUser(uid, hotelId));
+}
+
+/** Use a hotel already authorised by hotelForUser or ownedHotels. */
+export async function readHotelKnowledge(hotel: Hotel): Promise<Knowledge> {
+  const doc = await knowledgeRef(hotel.id).get();
   return doc.exists ? (doc.data() as Knowledge) : initialKnowledge(hotel);
 }
 export async function saveInformation(

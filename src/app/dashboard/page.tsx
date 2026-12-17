@@ -1,8 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth";
 import { ownedHotels } from "@/lib/hotels";
-import { readKnowledge } from "@/lib/knowledge";
-import { latestImport } from "@/lib/import-jobs";
+import { readHotelKnowledge } from "@/lib/knowledge";
+import { readHotelImport } from "@/lib/import-jobs";
 import { importSummary } from "@/lib/information";
 import { Dashboard } from "@/components/dashboard";
 import { chatAIConfig } from "@/lib/deni-provider";
@@ -27,8 +27,8 @@ export default async function DashboardPage({
   if (hotel === undefined) notFound();
   const [knowledge, job] = hotel
     ? await Promise.all([
-        readKnowledge(user.uid, hotel.id),
-        importEnabled ? latestImport(user.uid, hotel.id) : null,
+        readHotelKnowledge(hotel),
+        importEnabled ? readHotelImport(hotel) : null,
       ])
     : [null, null];
   return (
