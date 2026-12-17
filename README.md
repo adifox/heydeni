@@ -142,7 +142,7 @@ Cuando el huésped pide una visión general, Deni muestra hasta cuatro servicios
 Cuando el remitente esté disponible, configura en el servidor las variables
 `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_WHATSAPP_WEBHOOK_URL`.
 Usa el número del remitente en formato internacional con `+` en
-`TWILIO_WHATSAPP_SENDER_NUMBER`, el ID del hotel piloto en
+`TWILIO_WHATSAPP_SENDER_NUMBER`, el ID de un hotel de la cuenta piloto en
 `TWILIO_WHATSAPP_PILOT_HOTEL_ID` y un secreto aleatorio estable de al menos
 32 caracteres en `TWILIO_WHATSAPP_PILOT_SECRET`. En el
 [remitente de WhatsApp de Twilio](https://www.twilio.com/docs/whatsapp/api#configuring-inbound-message-webhooks),
@@ -150,10 +150,15 @@ configura esa misma URL HTTPS como webhook de mensajes entrantes con método
 `POST`. La URL acaba en `/api/whatsapp/twilio`. El QR del hotel sigue apuntando
 a su página pública.
 
-Las primeras cinco personas que envíen el mensaje preparado de la página
-publicada del hotel obtienen una plaza. Cada plaza corresponde a un
-identificador derivado del teléfono y admite diez mensajes entrantes al día,
-incluido el mensaje de apertura. Las plazas se conservan entre días y el
+WhatsApp aparece en todas las páginas activas con ficha publicada de esa cuenta,
+incluidas las de hoteles que se añadan después. Cada QR sigue identificando su
+propio hotel. Al abrir el chat desde otro hotel, el huésped confirma el cambio
+de contexto con `CAMBIAR`.
+
+Las primeras cinco personas que envíen el mensaje preparado de cualquiera de
+esos hoteles obtienen una plaza. Las plazas y los diez mensajes entrantes al día
+por número se comparten entre todos los hoteles de la cuenta. El cupo incluye
+el mensaje de apertura. Las plazas se conservan entre días y el
 contador se reinicia a medianoche de Madrid. Si la lista o el cupo están
 completos, el webhook devuelve una respuesta vacía. Mantén el secreto del
 piloto si rotas el token de Twilio para conservar las plazas.

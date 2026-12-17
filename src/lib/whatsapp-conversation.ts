@@ -92,10 +92,12 @@ export async function receiveTwilioMessage(
     : db.collection("whatsappSandboxSessions");
   const ref = sessions.doc(message.senderKey);
   const opening = pilotHotelId ? openingHotelId(message.body) : null;
-  if (opening && opening !== pilotHotelId) return null;
 
   const reply = await db.runTransaction(async (tx) => {
-    const [sessionDoc, membersDoc] = await tx.getAll(...(membersRef ? [ref, membersRef] : [ref]));
+    const refs = pilotHotel && membersRef ? [ref, membersRef, pilotHotel] : [ref];
+    const [sessionDoc, membersDoc, pilotDoc] = await tx.getAll(...refs);
+    const pilotOwnerId = pilotDoc?.data()?.ownerId as string | undefined;
+    if (pilotHotel && (typeof pilotOwnerId !== "string" || !pilotOwnerId)) return null;
     const session = sessionDoc.data() as Session | undefined;
     const now = Date.now();
     const events = Object.fromEntries(
@@ -117,12 +119,17 @@ export async function receiveTwilioMessage(
       ? { hotelId: session.hotelId, pendingHotelId: session.pendingHotelId, expiresAt: session.expiresAt }
       : emptyContext;
     const reply = await resolveWhatsAppReply(context, message, now, async (hotelId) => {
-      if (pilotHotelId && hotelId !== pilotHotelId) return null;
       const knowledge = (await tx.get(knowledgeRef(hotelId))).data() as Knowledge | undefined;
-      return publishedGuestInformation(hotelId, knowledge);
+      const published = publishedGuestInformation(hotelId, knowledge);
+      if (!published || !pilotOwnerId) return published;
+      const ownerId = hotelId === pilotHotelId
+        ? pilotOwnerId
+        : (await tx.get(db.collection("hotels").doc(hotelId))).data()?.ownerId;
+      return ownerId === pilotOwnerId ? approvedForChat({ id: hotelId, ownerId }, published) : null;
     }, Boolean(pilotHotelId));
+    if (opening && !reply.context.hotelId) return null;
     if (membersRef && enrolling) {
-      if (reply.context.hotelId !== pilotHotelId) return null;
+      if (reply.context.hotelId !== opening) return null;
       tx.set(membersRef, { senderKeys: [...members, message.senderKey] });
     }
 
@@ -137,7 +144,7 @@ export async function receiveTwilioMessage(
       events: { ...events, [message.sid]: now },
       ...(pilotHotelId && { pilotUsage: { day: today, messages: used + 1 } }),
     });
-    return { ...reply, contextVersion };
+    return { ...reply, contextVersion, pilotOwnerId };
   });
   if (!reply || "text" in reply) return reply?.text ?? null;
 
@@ -161,6 +168,7 @@ export async function receiveTwilioMessage(
     ) return null;
 
     const ownerId = hotelDoc.data()?.ownerId;
+    if (reply.pilotOwnerId && ownerId !== reply.pilotOwnerId) return null;
     if (typeof ownerId !== "string") return { published: null, ownerId: null };
     const published = publishedGuestInformation(id, knowledgeDoc.data() as Knowledge | undefined);
     return { published: approvedForChat({ id, ownerId }, published), ownerId };

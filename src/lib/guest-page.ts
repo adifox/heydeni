@@ -56,9 +56,17 @@ export async function setGuestPageVisibility(
   });
 }
 
-export function guestWhatsAppLink(hotelId: string) {
+export async function guestWhatsAppLink(hotelId: string) {
   const config = twilioWhatsAppConfig();
-  if (config?.mode === "pilot" && config.hotelId !== hotelId) return null;
+  if (config?.mode === "pilot") {
+    const { db } = firebase();
+    const hotels = db.collection("hotels");
+    const pilot = hotels.doc(config.hotelId);
+    const refs = config.hotelId === hotelId ? [pilot] : [pilot, hotels.doc(hotelId)];
+    const [pilotDoc, hotelDoc = pilotDoc] = await db.getAll(...refs);
+    const ownerId = pilotDoc.data()?.ownerId;
+    if (typeof ownerId !== "string" || !ownerId || hotelDoc.data()?.ownerId !== ownerId) return null;
+  }
   const number = config?.senderNumber ?? process.env.WHATSAPP_CONTACT_NUMBER?.trim();
   if (!number || !/^[1-9]\d{6,14}$/.test(number)) return null;
   const link = new URL(`https://wa.me/${number}`);

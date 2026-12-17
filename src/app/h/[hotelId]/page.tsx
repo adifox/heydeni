@@ -13,7 +13,7 @@ export default async function GuestPage({
   const { hotelId } = await params;
   const hotel = await readGuestPage(hotelId);
   if (!hotel) notFound();
-  const whatsapp = guestWhatsAppLink(hotelId);
+  const whatsapp = await guestWhatsAppLink(hotelId);
   const stayDetails = [
     { label: "Dirección", value: hotel.address },
     { label: "Entrada", value: hotel.checkIn && `Desde las ${hotel.checkIn}` },

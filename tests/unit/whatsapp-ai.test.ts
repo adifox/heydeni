@@ -39,7 +39,7 @@ const approvedAnswer = {
   citations: [{ id: "item:bikes", quote: "Bicycle hire" }],
 };
 
-function saveHotel(hotelId: string, version: number, enabled = true, approvedBy = hotelId) {
+function saveHotel(hotelId: string, version: number, enabled = true, approvedBy = hotelId, ownerId = hotelId) {
   const published: PublishedInformation = {
     hotelId, version, approvedBy, approvedAt: "2026-12-08", sources: {},
     values: {
@@ -52,7 +52,7 @@ function saveHotel(hotelId: string, version: number, enabled = true, approvedBy 
       manual: true, sources: [], content: "Bicycle hire is available.",
     }] : [],
   };
-  documents.set(`hotels/${hotelId}`, { ownerId: hotelId });
+  documents.set(`hotels/${hotelId}`, { ownerId });
   documents.set(publishedPath(hotelId), { hotelId, published, guestPageEnabled: enabled });
 }
 
@@ -195,7 +195,7 @@ describe("Piloto de WhatsApp", () => {
       hotelA,
     );
 
-  it("admite solo cinco contactos que abren la ficha publicada del hotel piloto", async () => {
+  it("admite cinco contactos de los hoteles publicados de la cuenta", async () => {
     const model = vi.fn<DeniModel>();
     expect(await ask("ajeno", "hola", "Hola", model)).toBeNull();
     expect(await ask("ajeno", "otro-hotel", hotelReference(hotelB), model)).toBeNull();
@@ -213,6 +213,31 @@ describe("Piloto de WhatsApp", () => {
     expect(documents.get(membersPath)).toEqual({
       senderKeys: ["contacto-1", "contacto-2", "contacto-3", "contacto-4", "contacto-5"],
     });
+  });
+
+  it("comparte las plazas y el cupo con un hotel añadido y exige confirmar el cambio", async () => {
+    expect(await ask("primero", "alta", hotelReference(hotelA))).toContain("Hotel A");
+    saveHotel(hotelB, 1, true, hotelA, hotelA);
+    const { published } = documents.get(publishedPath(hotelB)) as { published: PublishedInformation };
+    published.values.checkOut = "12:45";
+    expect(await ask("segundo", "alta", hotelReference(hotelB))).toContain("Hotel B");
+
+    expect(await ask("primero", "cambio", hotelReference(hotelB))).toContain("¿Quieres cambiar a Hotel B?");
+    const model = vi.fn<DeniModel>().mockResolvedValue({ status: "unknown", locale: "es", answer: "", citations: [] });
+    expect(await ask("primero", "pregunta-antes", "¿Ofrecéis bicicletas?", model)).toContain("Responde CAMBIAR");
+    expect(model).not.toHaveBeenCalled();
+    expect(await ask("primero", "confirmación", "CAMBIAR")).toContain("Hotel B");
+
+    for (let index = 0; index < 6; index++) {
+      await ask("primero", `pregunta-${index}`, "¿A qué hora es la salida?", model);
+    }
+    expect(model).toHaveBeenCalledTimes(6);
+    expect(model).toHaveBeenCalledWith(expect.objectContaining({
+      hotelName: "Hotel B",
+      sources: [expect.objectContaining({ text: "12:45" })],
+    }));
+    expect(await ask("primero", "cupo-agotado", hotelReference(hotelA), model)).toBeNull();
+    expect(documents.get(membersPath)).toEqual({ senderKeys: ["primero", "segundo"] });
   });
 
   it("deduplica reintentos, limita cada contacto y reinicia el cupo a medianoche de Madrid", async () => {
