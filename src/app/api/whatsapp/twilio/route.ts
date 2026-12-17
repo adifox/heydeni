@@ -3,8 +3,8 @@ import { openAIDeniModel, whatsAppChatAIConfig } from "@/lib/deni-provider";
 import { readTextBody } from "@/lib/http";
 import {
   readTwilioMessage,
-  twilioSandboxConfig,
   twimlReply,
+  twilioWhatsAppConfig,
   validTwilioSignature,
 } from "@/lib/twilio-sandbox";
 import { receiveTwilioMessage } from "@/lib/whatsapp-conversation";
@@ -12,7 +12,7 @@ import { receiveTwilioMessage } from "@/lib/whatsapp-conversation";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const config = twilioSandboxConfig();
+  const config = twilioWhatsAppConfig();
   if (!config) return new Response(null, { status: 404 });
 
   const signature = request.headers.get("x-twilio-signature");
@@ -26,10 +26,12 @@ export async function POST(request: Request) {
     if (!validTwilioSignature(config, form, signature)) return new Response(null, { status: 403 });
     const message = readTwilioMessage(config, form);
     if (!message) return twimlReply(null);
-    const ai = whatsAppChatAIConfig();
+    const pilotHotelId = config.mode === "pilot" ? config.hotelId : undefined;
+    const ai = whatsAppChatAIConfig(process.env, config.mode === "pilot");
     const reply = await receiveTwilioMessage(
       message,
       ai ? (hotelId, signal) => openAIDeniModel(hotelId, ai, fetch, signal) : undefined,
+      pilotHotelId,
     );
     return twimlReply(reply);
   } catch (error) {

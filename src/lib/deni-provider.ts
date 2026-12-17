@@ -8,21 +8,36 @@ import {
   requestStructuredResponse,
   type OpenAIConfig,
 } from "./openai-responses";
+import {
+  whatsAppPilotCapacity,
+  whatsAppPilotDay,
+  whatsAppPilotMessagesPerDay,
+} from "./whatsapp-pilot";
 
 type ChatAIConfig = OpenAIConfig & {
   dailyLimit: number | null;
   trialExpiresAt?: number;
+  whatsAppPilot?: boolean;
 };
 const MAX_DAILY_CALLS = 60;
 const MAX_HOTEL_CALLS = 10;
 
 export function whatsAppChatAIConfig(
   env: Record<string, string | undefined> = process.env,
+  pilot = false,
 ) {
   if (env.ALLOW_PAID_WHATSAPP_AI_CALLS !== "true") return null;
   const config = readChatAIConfig(env);
   // El modo sin cupo del dashboard sigue siendo exclusivo de sus pruebas manuales.
-  return config && { ...config, dailyLimit: config.dailyLimit ?? MAX_HOTEL_CALLS };
+  if (!config) return null;
+  const dailyLimit = config.dailyLimit ?? MAX_HOTEL_CALLS;
+  return pilot
+    ? {
+        ...config,
+        dailyLimit: Math.min(dailyLimit, whatsAppPilotCapacity * whatsAppPilotMessagesPerDay),
+        whatsAppPilot: true,
+      }
+    : { ...config, dailyLimit };
 }
 
 export function chatAIConfig(
@@ -75,16 +90,18 @@ function validLimit(limit: number) {
   return Number.isInteger(limit) && limit >= 1 && limit <= MAX_DAILY_CALLS;
 }
 
-export async function reserveChatCall(hotelId: string, limit: number | null) {
+export async function reserveChatCall(hotelId: string, limit: number | null, pilot = false) {
   if (limit !== null && !validLimit(limit))
     throw new Error("Límite de chat no válido.");
   const { db } = firebase();
-  const day = new Date().toISOString().slice(0, 10);
-  const globalRef = db.collection("chatDailyUsage").doc(day);
+  const day = pilot ? whatsAppPilotDay(Date.now()) : new Date().toISOString().slice(0, 10);
+  const collection = pilot ? "whatsappPilotAIDailyUsage" : "chatDailyUsage";
+  const hotelLimit = pilot ? whatsAppPilotCapacity * whatsAppPilotMessagesPerDay : MAX_HOTEL_CALLS;
+  const globalRef = db.collection(collection).doc(day);
   const hotelRef = db
     .collection("hotels")
     .doc(hotelId)
-    .collection("chatDailyUsage")
+    .collection(collection)
     .doc(day);
   await db.runTransaction(async (tx) => {
     const [global, hotel] = await Promise.all([
@@ -99,7 +116,7 @@ export async function reserveChatCall(hotelId: string, limit: number | null) {
       total < 0 ||
       perHotel < 0 ||
       (limit !== null &&
-        (total >= limit || perHotel >= Math.min(limit, MAX_HOTEL_CALLS)))
+        (total >= limit || perHotel >= Math.min(limit, hotelLimit)))
     ) {
       throw new Error("Cupo del chat agotado.");
     }
@@ -129,7 +146,7 @@ export function openAIDeniModel(
   return async (input) => {
     // El llamante ha verificado el tenant y la versión aprobada antes de reservar.
     signal?.throwIfAborted();
-    const usage = await reserveChatCall(hotelId, config.dailyLimit);
+    const usage = await reserveChatCall(hotelId, config.dailyLimit, config.whatsAppPilot);
     signal?.throwIfAborted();
     if (
       config.trialExpiresAt !== undefined &&

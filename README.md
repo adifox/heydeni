@@ -137,6 +137,32 @@ Para probar preguntas abiertas en español e inglés, activa `ALLOW_PAID_WHATSAP
 
 Cuando el huésped pide una visión general, Deni muestra hasta cuatro servicios principales de la ficha publicada del hotel activo. Da prioridad a piscinas, spa, restauración y gimnasio si figuran en la ficha. Para este resumen usa los títulos aprobados directamente. Las preguntas específicas siguen el flujo habitual. Si hace falta ayuda durante la estancia, Deni invita al huésped a acercarse a recepción.
 
+## Piloto con un remitente real de Twilio
+
+Cuando el remitente esté disponible, configura en el servidor las variables
+`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_WHATSAPP_WEBHOOK_URL`.
+Usa el número del remitente en formato internacional con `+` en
+`TWILIO_WHATSAPP_SENDER_NUMBER`, el ID del hotel piloto en
+`TWILIO_WHATSAPP_PILOT_HOTEL_ID` y un secreto aleatorio estable de al menos
+32 caracteres en `TWILIO_WHATSAPP_PILOT_SECRET`. En el
+[remitente de WhatsApp de Twilio](https://www.twilio.com/docs/whatsapp/api#configuring-inbound-message-webhooks),
+configura esa misma URL HTTPS como webhook de mensajes entrantes con método
+`POST`. La URL acaba en `/api/whatsapp/twilio`. El QR del hotel sigue apuntando
+a su página pública.
+
+Las primeras cinco personas que envíen el mensaje preparado de la página
+publicada del hotel obtienen una plaza. Cada plaza corresponde a un
+identificador derivado del teléfono y admite diez mensajes entrantes al día,
+incluido el mensaje de apertura. Las plazas se conservan entre días y el
+contador se reinicia a medianoche de Madrid. Si la lista o el cupo están
+completos, el webhook devuelve una respuesta vacía. Mantén el secreto del
+piloto si rotas el token de Twilio para conservar las plazas.
+
+Para activar la IA en el piloto, usa `ALLOW_PAID_WHATSAPP_AI_CALLS=true`,
+`OPENAI_API_KEY`, `OPENAI_CHAT_MODEL` y `CHAT_AI_DAILY_CALL_LIMIT=50`. El
+piloto tiene su propio contador de llamadas de IA. Twilio puede cobrar
+mensajes entrantes aunque Deni haya agotado el cupo.
+
 ## Chat de Deni con IA
 
 **Probar Deni** consulta la última ficha publicada del hotel seleccionado. En el modo con IA, el modelo recibe solo la pregunta actual y campos, servicios, preguntas frecuentes y condiciones publicados de ese hotel. El nombre y algunos contactos se tratan por separado: el email de recepción se incluye localmente al derivar. La selección da prioridad a los elementos que coinciden con la consulta y conserva los bloques completos dentro de un límite de 32.000 caracteres de fuentes serializadas.

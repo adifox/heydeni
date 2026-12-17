@@ -5,7 +5,7 @@ import { hotelForUser } from "./hotels";
 import { knowledgeRef } from "./knowledge";
 import { appConfig } from "./app-config";
 import type { Knowledge } from "./information";
-import { hotelReference, twilioSandboxConfig, twilioSandboxNumber } from "./twilio-sandbox";
+import { hotelReference, twilioWhatsAppConfig } from "./twilio-sandbox";
 
 // El identificador aleatorio del hotel ya es estable. Solo identifica la página pública.
 export function guestPageUrl(hotelId: string) {
@@ -57,9 +57,9 @@ export async function setGuestPageVisibility(
 }
 
 export function guestWhatsAppLink(hotelId: string) {
-  const number = twilioSandboxConfig()
-    ? twilioSandboxNumber
-    : process.env.WHATSAPP_CONTACT_NUMBER?.trim();
+  const config = twilioWhatsAppConfig();
+  if (config?.mode === "pilot" && config.hotelId !== hotelId) return null;
+  const number = config?.senderNumber ?? process.env.WHATSAPP_CONTACT_NUMBER?.trim();
   if (!number || !/^[1-9]\d{6,14}$/.test(number)) return null;
   const link = new URL(`https://wa.me/${number}`);
   link.searchParams.set("text", hotelReference(hotelId));

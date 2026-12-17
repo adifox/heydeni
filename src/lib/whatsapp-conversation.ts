@@ -12,13 +12,22 @@ import { guestServiceOverview } from "./guest-service-overview";
 import type { Knowledge, PublishedInformation } from "./information";
 import { knowledgeRef } from "./knowledge";
 import { openingHotelId, type TwilioMessage } from "./twilio-sandbox";
+import {
+  whatsAppPilotCapacity,
+  whatsAppPilotDay,
+  whatsAppPilotMessagesPerDay,
+} from "./whatsapp-pilot";
 
 type Context = {
   hotelId: string | null;
   pendingHotelId: string | null;
   expiresAt: number;
 };
-type Session = Context & { events: Record<string, number>; contextVersion?: number };
+type Session = Context & {
+  events: Record<string, number>;
+  contextVersion?: number;
+  pilotUsage?: { day: string; messages: number };
+};
 type Reply = { context: Context } & ({ text: string } | { questionFor: PublishedInformation });
 type ModelForHotel = (hotelId: string, signal: AbortSignal) => DeniModel;
 
@@ -33,12 +42,15 @@ export async function resolveWhatsAppReply(
   message: TwilioMessage,
   now: number,
   load: (hotelId: string) => Promise<PublishedInformation | null>,
+  pilot = false,
 ): Promise<Reply> {
   const active = context.expiresAt > now ? context : emptyContext;
   const keep = (text: string) => ({ context: active, text });
   const activate = (hotel: PublishedInformation) => ({
     context: { hotelId: hotel.hotelId, pendingHotelId: null, expiresAt: now + day },
-    text: `Hola, soy Deni, el concierge de ${hotel.values.name}. ¿En qué puedo ayudarte?`,
+    text: pilot
+      ? `Hola, soy Deni, el concierge de HeyDeni para tu estancia en ${hotel.values.name}. ¿En qué puedo ayudarte?`
+      : `Hola, soy Deni, el concierge de ${hotel.values.name}. ¿En qué puedo ayudarte?`,
   });
   if (message.isQuote) return keep("Escribe tu pregunta como mensaje nuevo para que pueda usar el contexto actual del hotel.");
   if (message.hasMedia || !message.body) return keep("Envíame tu pregunta por escrito para que pueda ayudarte.");
@@ -70,24 +82,50 @@ export async function resolveWhatsAppReply(
 export async function receiveTwilioMessage(
   message: TwilioMessage,
   modelForHotel?: ModelForHotel,
+  pilotHotelId?: string,
 ) {
   const db = firebase().db;
-  const ref = db.collection("whatsappSandboxSessions").doc(message.senderKey);
+  const pilotHotel = pilotHotelId ? db.collection("hotels").doc(pilotHotelId) : null;
+  const membersRef = pilotHotel?.collection("whatsappPilot").doc("members");
+  const sessions = pilotHotel
+    ? pilotHotel.collection("whatsappPilotSessions")
+    : db.collection("whatsappSandboxSessions");
+  const ref = sessions.doc(message.senderKey);
+  const opening = pilotHotelId ? openingHotelId(message.body) : null;
+  if (opening && opening !== pilotHotelId) return null;
+
   const reply = await db.runTransaction(async (tx) => {
-    const session = (await tx.get(ref)).data() as Session | undefined;
+    const [sessionDoc, membersDoc] = await tx.getAll(...(membersRef ? [ref, membersRef] : [ref]));
+    const session = sessionDoc.data() as Session | undefined;
     const now = Date.now();
     const events = Object.fromEntries(
       Object.entries(session?.events ?? {}).filter(([, timestamp]) => timestamp > now - day),
     );
     if (events[message.sid] || Object.keys(events).length >= limit) return null;
 
+    const members = (membersDoc?.data()?.senderKeys ?? []) as string[];
+    const enrolling = Boolean(membersRef) && !members.includes(message.senderKey);
+    if (enrolling && (
+      !opening || message.hasMedia || message.isQuote || members.length >= whatsAppPilotCapacity
+    )) return null;
+
+    const today = pilotHotelId ? whatsAppPilotDay(now) : "";
+    const used = session?.pilotUsage?.day === today ? session.pilotUsage.messages : 0;
+    if (pilotHotelId && used >= whatsAppPilotMessagesPerDay) return null;
+
     const context: Context = session
       ? { hotelId: session.hotelId, pendingHotelId: session.pendingHotelId, expiresAt: session.expiresAt }
       : emptyContext;
     const reply = await resolveWhatsAppReply(context, message, now, async (hotelId) => {
+      if (pilotHotelId && hotelId !== pilotHotelId) return null;
       const knowledge = (await tx.get(knowledgeRef(hotelId))).data() as Knowledge | undefined;
       return publishedGuestInformation(hotelId, knowledge);
-    });
+    }, Boolean(pilotHotelId));
+    if (membersRef && enrolling) {
+      if (reply.context.hotelId !== pilotHotelId) return null;
+      tx.set(membersRef, { senderKeys: [...members, message.senderKey] });
+    }
+
     const changed =
       context.hotelId !== reply.context.hotelId ||
       context.pendingHotelId !== reply.context.pendingHotelId ||
@@ -97,6 +135,7 @@ export async function receiveTwilioMessage(
       ...reply.context,
       contextVersion,
       events: { ...events, [message.sid]: now },
+      ...(pilotHotelId && { pilotUsage: { day: today, messages: used + 1 } }),
     });
     return { ...reply, contextVersion };
   });

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyInformation, type PublishedInformation } from "../../src/lib/information";
 import { hotelReference } from "../../src/lib/twilio-sandbox";
 import { receiveTwilioMessage } from "../../src/lib/whatsapp-conversation";
-import { chatAIConfig, whatsAppChatAIConfig } from "../../src/lib/deni-provider";
+import { chatAIConfig, reserveChatCall, whatsAppChatAIConfig } from "../../src/lib/deni-provider";
 import type { DeniModel } from "../../src/lib/deni-ai";
 
 const documents = vi.hoisted(() => new Map<string, unknown>());
@@ -183,5 +183,72 @@ describe("IA en el Sandbox de WhatsApp", () => {
     expect(chatAIConfig(env)).toBeNull();
     expect(whatsAppChatAIConfig({ ...env, ALLOW_PAID_WHATSAPP_AI_CALLS: "false" })).toBeNull();
     expect(whatsAppChatAIConfig({ ...env, HEYDENI_TEST: "1" })).toBeNull();
+  });
+});
+
+describe("Piloto de WhatsApp", () => {
+  const membersPath = `hotels/${hotelA}/whatsappPilot/members`;
+  const ask = (senderKey: string, sid: string, body: string, model?: DeniModel) =>
+    receiveTwilioMessage(
+      { senderKey, sid, body, hasMedia: false, isQuote: false },
+      model && (() => model),
+      hotelA,
+    );
+
+  it("admite solo cinco contactos que abren la ficha publicada del hotel piloto", async () => {
+    const model = vi.fn<DeniModel>();
+    expect(await ask("ajeno", "hola", "Hola", model)).toBeNull();
+    expect(await ask("ajeno", "otro-hotel", hotelReference(hotelB), model)).toBeNull();
+    saveHotel(hotelA, 1, false);
+    expect(await ask("ajeno", "oculto", hotelReference(hotelA), model)).toBeNull();
+    expect(documents.has(membersPath)).toBe(false);
+    saveHotel(hotelA, 1);
+
+    for (let number = 1; number <= 5; number++) {
+      expect(await ask(`contacto-${number}`, "alta", hotelReference(hotelA))).toContain("Hotel A");
+    }
+    expect(await ask("contacto-6", "alta", hotelReference(hotelA), model)).toBeNull();
+    expect(await ask("contacto-1", "otro-hotel", hotelReference(hotelB), model)).toBeNull();
+    expect(await ask("contacto-1", "salida", "CAMBIAR", model)).not.toContain("Hotel B");
+    expect(documents.get(membersPath)).toEqual({
+      senderKeys: ["contacto-1", "contacto-2", "contacto-3", "contacto-4", "contacto-5"],
+    });
+  });
+
+  it("deduplica reintentos, limita cada contacto y reinicia el cupo a medianoche de Madrid", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-17T22:59:00Z"));
+    try {
+      const model = vi.fn<DeniModel>().mockResolvedValue(approvedAnswer);
+      expect(await ask("primero", "alta", hotelReference(hotelA), model)).toContain("Hotel A");
+      expect(await ask("primero", "alta", hotelReference(hotelA), model)).toBeNull();
+      for (let number = 1; number <= 9; number++) {
+        expect(await ask("primero", `pregunta-${number}`, "Can I rent a vehicle?", model))
+          .toBe(approvedAnswer.answer);
+      }
+      expect(await ask("primero", "exceso", "Can I rent a vehicle?", model)).toBeNull();
+      expect(model).toHaveBeenCalledTimes(9);
+      expect(await ask("segundo", "alta", hotelReference(hotelA))).toContain("Hotel A");
+      expect(await ask("segundo", "pregunta", "Can I rent a vehicle?", model)).toBe(approvedAnswer.answer);
+
+      clock.mockReturnValue(Date.parse("2026-12-17T23:00:00Z"));
+      expect(await ask("primero", "pregunta-9", "Can I rent a vehicle?", model)).toBeNull();
+      expect(await ask("primero", "día-siguiente", "Can I rent a vehicle?", model)).toBe(approvedAnswer.answer);
+      expect(documents.get(membersPath)).toEqual({ senderKeys: ["primero", "segundo"] });
+    } finally { clock.mockRestore(); }
+  });
+
+  it("reserva un máximo global de 50 llamadas de IA para el piloto sin consumir el cupo del dashboard", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-17T23:00:00Z"));
+    try {
+      const env = {
+        ALLOW_PAID_WHATSAPP_AI_CALLS: "true",
+        OPENAI_API_KEY: "ficticia", OPENAI_CHAT_MODEL: "prueba", CHAT_AI_DAILY_CALL_LIMIT: "60",
+      };
+      expect(whatsAppChatAIConfig(env, true)?.dailyLimit).toBe(50);
+      for (let call = 0; call < 50; call++) await reserveChatCall(hotelA, 50, true);
+      await expect(reserveChatCall(hotelA, 50, true)).rejects.toThrow("Cupo del chat agotado");
+      expect(documents.get("whatsappPilotAIDailyUsage/2026-12-18")).toEqual({ calls: 50 });
+      await expect(reserveChatCall(hotelA, 10)).resolves.toBeTruthy();
+    } finally { clock.mockRestore(); }
   });
 });
